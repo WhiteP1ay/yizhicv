@@ -5,13 +5,17 @@ import {
   releaseDirectUse,
   settleDirectUse,
 } from "@/server/ai-ledger";
-import { estimatePromptTokens, MAX_OUTPUT_TOKENS } from "@/server/ai-pricing";
+import {
+  estimatePromptTokens,
+  MAX_OUTPUT_TOKENS,
+  type TokenPrices,
+} from "@/server/ai-pricing";
 import { currentUser } from "@/server/auth";
 import { ByokStoreError, readByokSecret } from "@/server/byok-store";
 import {
-  completeChat,
-  DeepSeekRequestError,
+  platformUsage,
   readPlatformKey,
+  streamPlatformChat,
 } from "@/server/deepseek";
 import { completeByokChat, ProviderRequestError } from "@/server/provider-chat";
 
@@ -45,11 +49,17 @@ async function readAccountByok(request: NextRequest) {
   return readByokSecret(user.id);
 }
 
+function isTimeout(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  if ("name" in error && error.name === "TimeoutError") return true;
+  if ("cause" in error) return isTimeout(error.cause);
+  return false;
+}
+
 function failureMessage(error: unknown, mode: "platform" | "byok") {
   if (
     mode === "byok" &&
-    (error instanceof ProviderRequestError ||
-      error instanceof DeepSeekRequestError) &&
+    error instanceof ProviderRequestError &&
     (error.status === 401 || error.status === 403)
   ) {
     return { status: 400, message: "API key 无效" };
@@ -57,10 +67,96 @@ function failureMessage(error: unknown, mode: "platform" | "byok") {
   if (error instanceof ByokStoreError) {
     return { status: error.status, message: error.message };
   }
-  if (error instanceof Error && error.name === "TimeoutError") {
+  if (isTimeout(error)) {
     return { status: 504, message: "模型响应超时" };
   }
   return { status: 502, message: "模型暂时不可用" };
+}
+
+type PlatformEvent =
+  | { type: "delta"; text: string }
+  | { type: "done"; message: string; balancePicoCny: string }
+  | { type: "error"; message: string };
+
+function platformStreamResponse(options: {
+  userId: string;
+  requestId: string;
+  apiKey: string;
+  messages: ChatTurn[];
+  maxTokens: number;
+  prices: TokenPrices;
+  abortSignal: AbortSignal;
+  onCancel: () => void;
+}) {
+  const result = streamPlatformChat({
+    apiKey: options.apiKey,
+    messages: options.messages,
+    maxTokens: options.maxTokens,
+    abortSignal: options.abortSignal,
+  });
+  const encoder = new TextEncoder();
+  let finished = false;
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (event: PlatformEvent) => {
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
+        );
+      };
+      try {
+        for await (const delta of result.textStream) {
+          if (delta) send({ type: "delta", text: delta });
+        }
+        const [text, usage] = await Promise.all([result.text, result.usage]);
+        const settled = await settleDirectUse({
+          userId: options.userId,
+          requestId: options.requestId,
+          usage: platformUsage(usage),
+          prices: options.prices,
+        });
+        finished = true;
+        send({
+          type: "done",
+          message: text,
+          balancePicoCny: settled.balancePicoCny.toString(),
+        });
+        controller.close();
+      } catch (error) {
+        if (!finished) {
+          try {
+            await releaseDirectUse(options.userId, options.requestId);
+          } catch {
+            // 预扣过期后，由之后的请求退回余额。
+          }
+        }
+        if (options.abortSignal.aborted) {
+          try {
+            controller.close();
+          } catch {
+            // 客户端已经断开。
+          }
+          return;
+        }
+        const failure = failureMessage(error, "platform");
+        try {
+          send({ type: "error", message: failure.message });
+          controller.close();
+        } catch {
+          // 客户端已经断开。
+        }
+      }
+    },
+    cancel() {
+      options.onCancel();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -124,7 +220,6 @@ export async function POST(request: NextRequest) {
       userId: user.id,
       requestId,
       estimatedInputTokens: estimatePromptTokens(messages),
-      now: new Date(),
     });
     if (!started.ok) {
       return NextResponse.json(
@@ -136,21 +231,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const abort = new AbortController();
+    const abortFromRequest = () => abort.abort(request.signal.reason);
+    if (request.signal.aborted) abortFromRequest();
+    else
+      request.signal.addEventListener("abort", abortFromRequest, {
+        once: true,
+      });
+
     try {
-      const result = await completeChat({
+      return platformStreamResponse({
+        userId: user.id,
+        requestId,
         apiKey,
         messages,
         maxTokens: started.maxTokens,
-      });
-      const settled = await settleDirectUse({
-        userId: user.id,
-        requestId,
-        usage: result.usage,
         prices: started.prices,
-      });
-      return NextResponse.json({
-        message: result.text,
-        balancePicoCny: settled.balancePicoCny.toString(),
+        abortSignal: abort.signal,
+        onCancel: () => abort.abort(),
       });
     } catch (error) {
       try {

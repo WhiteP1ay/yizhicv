@@ -53,6 +53,75 @@ function wait(ms: number) {
   });
 }
 
+type PlatformEvent =
+  | { type: "delta"; text: string }
+  | { type: "done"; message: string }
+  | { type: "error"; message: string };
+
+function parsePlatformEvent(block: string): PlatformEvent | null {
+  const data = block
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(line.startsWith("data: ") ? 6 : 5))
+    .join("\n");
+  if (!data) return null;
+  const event = JSON.parse(data) as Partial<PlatformEvent>;
+  if (event.type === "delta" && typeof event.text === "string") {
+    return { type: "delta", text: event.text };
+  }
+  if (event.type === "done" && typeof event.message === "string") {
+    return { type: "done", message: event.message };
+  }
+  if (event.type === "error" && typeof event.message === "string") {
+    return { type: "error", message: event.message };
+  }
+  return null;
+}
+
+async function readPlatformStream(
+  body: ReadableStream<Uint8Array>,
+  onDelta: (text: string) => void,
+): Promise<{ message: string } | { error: string; partial: string }> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let partial = "";
+
+  const take = (block: string) => {
+    let event: PlatformEvent | null;
+    try {
+      event = parsePlatformEvent(block);
+    } catch {
+      return { error: "回复中断" as const, partial };
+    }
+    if (!event) return null;
+    if (event.type === "delta") {
+      partial += event.text;
+      onDelta(partial);
+      return null;
+    }
+    if (event.type === "done") return { message: event.message };
+    return { error: event.message, partial };
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const blocks = buffer.split("\n\n");
+    buffer = blocks.pop() ?? "";
+    for (const block of blocks) {
+      const outcome = take(block);
+      if (outcome) return outcome;
+    }
+  }
+  if (buffer.trim()) {
+    const outcome = take(buffer);
+    if (outcome) return outcome;
+  }
+  return { error: "回复中断", partial };
+}
+
 export function AiChat({
   mode,
   messages,
@@ -73,11 +142,13 @@ export function AiChat({
     null,
   );
   const alive = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      abortRef.current?.abort();
     };
   }, []);
 
@@ -93,6 +164,15 @@ export function AiChat({
     setError(null);
     onPending(true);
 
+    const abort = new AbortController();
+    abortRef.current = abort;
+
+    const commit = (replyId: string, content: string) => {
+      if (!alive.current) return;
+      onMessages([...history, { id: replyId, role: "assistant", content }]);
+      setStream(null);
+    };
+
     try {
       const byok = mode === "byok" ? readLocalByok() : null;
       const response = await fetch("/api/ai/chat", {
@@ -106,7 +186,29 @@ export function AiChat({
           })),
           ...(byok ? { byok } : {}),
         }),
+        signal: abort.signal,
       });
+      if (response.headers.get("content-type")?.includes("text/event-stream")) {
+        if (!response.ok || !response.body) {
+          setError("发送失败");
+          return;
+        }
+        const replyId = crypto.randomUUID();
+        const streamed = await readPlatformStream(response.body, (text) => {
+          if (!alive.current) return;
+          setStream({ id: replyId, text });
+        });
+        if (!alive.current) return;
+        if ("message" in streamed) {
+          commit(replyId, streamed.message.trim() || "（空回复）");
+          return;
+        }
+        const partial = streamed.partial.trim();
+        if (partial) commit(replyId, partial);
+        else setStream(null);
+        setError(streamed.error);
+        return;
+      }
       const payload: { message?: string } = await response
         .json()
         .catch(() => ({}));
@@ -126,16 +228,13 @@ export function AiChat({
         shown += delta;
         setStream({ id: replyId, text: shown });
       }
-      if (!alive.current) return;
-      onMessages([
-        ...history,
-        { id: replyId, role: "assistant", content: reply },
-      ]);
-      setStream(null);
+      commit(replyId, reply);
     } catch {
+      if (abort.signal.aborted || !alive.current) return;
       setError("发送失败");
     } finally {
-      onPending(false);
+      if (abortRef.current === abort) abortRef.current = null;
+      if (alive.current) onPending(false);
     }
   };
 

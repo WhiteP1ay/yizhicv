@@ -84,9 +84,8 @@ export async function beginDirectUse(options: {
   userId: string;
   requestId: string;
   estimatedInputTokens: number;
-  now: Date;
 }) {
-  const prices = tokenPrices(options.now);
+  const prices = tokenPrices();
   return db.transaction(async (tx) => {
     const balance = await lockAccount(tx, options.userId, true);
     const plan = planTurn(balance, options.estimatedInputTokens, prices);

@@ -1,18 +1,11 @@
 import "server-only";
 
+import { createDeepSeek } from "@ai-sdk/deepseek";
+import { type LanguageModelUsage, streamText } from "ai";
 import type { TokenUsage } from "@/server/ai-pricing";
 
-const MODEL = "deepseek-chat";
+const MODEL = "deepseek-flash";
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
-
-export class DeepSeekRequestError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
-}
 
 export function readPlatformKey() {
   const key = process.env.DEEPSEEK_API_KEY?.trim() ?? "";
@@ -25,47 +18,67 @@ function readBaseUrl() {
   return raw.replace(/\/$/, "");
 }
 
-function redactSecrets(text: string) {
-  return text.replace(/sk-[A-Za-z0-9_-]+/g, "[redacted]");
+function finiteCount(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
-export async function completeChat(options: {
+function rawCount(
+  raw: LanguageModelUsage["raw"],
+  key: string,
+): number | undefined {
+  if (!raw) return undefined;
+  const value = raw[key];
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
+/**
+ * 命中用 cacheReadTokens，未命中用 noCacheTokens。
+ * 标准字段缺失时回退到 DeepSeek 原始 usage。两边都没有则整段输入按未命中计。
+ */
+export function platformUsage(usage: LanguageModelUsage): TokenUsage {
+  const hit =
+    finiteCount(usage.inputTokenDetails.cacheReadTokens) ??
+    rawCount(usage.raw, "prompt_cache_hit_tokens");
+  const miss =
+    finiteCount(usage.inputTokenDetails.noCacheTokens) ??
+    rawCount(usage.raw, "prompt_cache_miss_tokens");
+  const mapped: TokenUsage = {
+    prompt_tokens: finiteCount(usage.inputTokens),
+    completion_tokens: finiteCount(usage.outputTokens),
+    prompt_cache_hit_tokens: hit,
+    prompt_cache_miss_tokens: miss,
+  };
+  if (
+    mapped.prompt_tokens == null &&
+    mapped.completion_tokens == null &&
+    mapped.prompt_cache_hit_tokens == null &&
+    mapped.prompt_cache_miss_tokens == null
+  ) {
+    throw new Error("模型没有返回用量");
+  }
+  return mapped;
+}
+
+export function streamPlatformChat(options: {
   apiKey: string;
   messages: { role: "user" | "assistant"; content: string }[];
   maxTokens: number;
+  abortSignal: AbortSignal;
 }) {
-  const response = await fetch(`${readBaseUrl()}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${options.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      messages: options.messages,
-      max_tokens: options.maxTokens,
-      stream: false,
-    }),
-    signal: AbortSignal.timeout(60_000),
+  const deepseek = createDeepSeek({
+    apiKey: options.apiKey,
+    baseURL: readBaseUrl(),
   });
-
-  const payload: {
-    error?: { message?: string };
-    choices?: { message?: { content?: string | null } }[];
-    usage?: TokenUsage;
-  } | null = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const upstream = payload?.error?.message ?? "";
-    throw new DeepSeekRequestError(
-      redactSecrets(upstream).slice(0, 180) || "模型请求失败",
-      response.status,
-    );
-  }
-
-  const content = payload?.choices?.[0]?.message?.content ?? "";
-  return {
-    text: typeof content === "string" ? content : "",
-    usage: payload?.usage ?? {},
-  };
+  return streamText({
+    model: deepseek.chat(MODEL),
+    messages: options.messages,
+    maxOutputTokens: options.maxTokens,
+    abortSignal: options.abortSignal,
+    timeout: 60_000,
+    maxRetries: 0,
+  });
 }
