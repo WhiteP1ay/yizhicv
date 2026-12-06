@@ -77,28 +77,32 @@
 :is(#cv-print-target, .cv-sheet) .cv-inline-editor ul,
 :is(#cv-print-target, .cv-sheet) .cv-inline-editor ol,
 :is(#cv-print-target, .cv-sheet) .cv-inline-editor div,
-:is(#cv-print-target, .cv-sheet) .cv-inline-editor span,
 :is(#cv-print-target, .cv-sheet) .prose,
 :is(#cv-print-target, .cv-sheet) .prose p,
 :is(#cv-print-target, .cv-sheet) .prose li,
 :is(#cv-print-target, .cv-sheet) .prose ul,
 :is(#cv-print-target, .cv-sheet) .prose ol,
 :is(#cv-print-target, .cv-sheet) .prose div,
-:is(#cv-print-target, .cv-sheet) .prose span,
 :is(#cv-print-target, .cv-sheet) p,
 :is(#cv-print-target, .cv-sheet) li,
-:is(#cv-print-target, .cv-sheet) div,
-:is(#cv-print-target, .cv-sheet) span {
+:is(#cv-print-target, .cv-sheet) div {
   line-height: var(--cv-line-height, 1.45) !important;
 }
 
-/* 着色会把文字包进 span。标题行高比正文紧，span 若跟着正文行高，标题会被撑高 */
-:is(#cv-print-target, .cv-sheet) :is(h1, h2, h3) span {
+/* 着色/字号会把文字包进 span：勿给 span 强行套正文行高，否则标题 h* 会被撑高导致抖动 */
+:is(#cv-print-target, .cv-sheet) .cv-inline-editor :is(h1, h2, h3) :is(span, strong, em),
+:is(#cv-print-target, .cv-sheet) .prose :is(h1, h2, h3) :is(span, strong, em) {
   line-height: inherit !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  letter-spacing: inherit !important;
 }
 
-:is(#cv-print-target, .cv-sheet) :is(h1, h2, h3) span[style*="font-size"] {
+:is(#cv-print-target, .cv-sheet) .cv-inline-editor :is(h1, h2, h3) span[style*="font-size"],
+:is(#cv-print-target, .cv-sheet) .prose :is(h1, h2, h3) span[style*="font-size"] {
   line-height: var(--cv-line-height, 1.45) !important;
+  font-weight: inherit !important;
+  letter-spacing: inherit !important;
 }
 
 /* 模块间隙完全由父级 --cv-gap 驱动，消除模板内写死的 mb-4 外边距干扰，确保间隙可真正降至 0 */
