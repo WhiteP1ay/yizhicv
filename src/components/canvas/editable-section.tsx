@@ -56,15 +56,26 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
   } = useSortable({ id: section.id });
 
+  const previewScale = resume.settings.previewScale || 1;
+  const scaledTransform = transform
+    ? {
+        ...transform,
+        x: transform.x / previewScale,
+        y: transform.y / previewScale,
+      }
+    : null;
+
   const style: React.CSSProperties = {
-    transform: CSS.Translate.toString(transform),
+    transform: CSS.Translate.toString(scaledTransform),
     transition,
     opacity: isDragging ? 0.35 : 1,
+    zIndex: isDragging ? 40 : undefined,
   };
 
   const editor = useEditor({
@@ -189,7 +200,7 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
           }
         }
       }}
-      className={`cv-section-container relative group rounded transition-all duration-150 ${
+      className={`cv-section-container relative group rounded transition-[box-shadow,background-color] duration-150 ${
         isActive
           ? "ring-1 ring-blue-500/40 bg-blue-50/10"
           : "hover:ring-1 hover:ring-slate-300/60"
@@ -203,12 +214,13 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
       >
         {/* 拖拽把手 */}
         <Button
+          ref={setActivatorNodeRef}
           type="button"
           variant="ghost"
           size="icon-xs"
           {...attributes}
           {...listeners}
-          className="h-7 w-7 p-0 hover:bg-slate-700/80 rounded cursor-grab active:cursor-grabbing text-slate-300 hover:text-white transition-colors"
+          className="h-7 w-7 p-0 hover:bg-slate-700/80 rounded cursor-grab active:cursor-grabbing touch-none text-slate-300 hover:text-white transition-colors"
           title="按住拖拽调整模块顺序或跨栏移动"
         >
           <GripVertical className="size-3.5" />
