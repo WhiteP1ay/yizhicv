@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { AiProviderId } from "@/lib/ai-providers";
+import type { AiProviderId } from "@/lib/shared/ai-providers";
 
 type OpenAIWire = {
   wire: "openai";

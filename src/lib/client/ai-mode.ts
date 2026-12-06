@@ -1,3 +1,5 @@
+import "@/lib/client/require-browser";
+
 const STORAGE_KEY = "yizhicv.ai-chat-mode";
 
 export type AiChatMode = "platform" | "byok";

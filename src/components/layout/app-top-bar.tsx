@@ -11,6 +11,7 @@ import {
   Images,
   Printer,
   Redo2,
+  Save,
   Settings,
   Sparkles,
   Terminal,
@@ -38,6 +39,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { useResumeFileActions } from "@/hooks/use-resume-file-actions";
 import { useResumeHistory } from "@/hooks/use-resume-history";
+import { useResumeSave } from "@/hooks/use-resume-save";
 import { useSettingsDialog } from "@/store/api-key-dialog";
 import { useResumeStore } from "@/store/resume";
 
@@ -47,6 +49,7 @@ export const AppTopBar: React.FC = () => {
   const [settingsShortcut, setSettingsShortcut] = useState("Ctrl+,");
   const { canUndo, canRedo, undo, redo, undoShortcut, redoShortcut } =
     useResumeHistory();
+  const { save, saving, dirty, saveShortcut } = useResumeSave();
 
   useEffect(() => {
     if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
@@ -134,6 +137,21 @@ export const AppTopBar: React.FC = () => {
               >
                 <FilePlus className="size-3.5 text-slate-500" />
                 <span>新建</span>
+              </MenubarItem>
+
+              <MenubarItem
+                disabled={saving}
+                onClick={() => void save()}
+                className="text-xs gap-2 cursor-pointer"
+                data-testid="resume-save"
+              >
+                <Save className="size-3.5 text-slate-500" />
+                <span>
+                  {saving ? "保存中…" : dirty ? "保存…" : "已保存"}
+                </span>
+                <MenubarShortcut className="tracking-normal">
+                  {saveShortcut}
+                </MenubarShortcut>
               </MenubarItem>
 
               <MenubarItem

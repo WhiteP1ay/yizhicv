@@ -1,0 +1,181 @@
+import "@/lib/client/require-browser";
+
+import { blankResume } from "@/lib/shared/resume-document";
+import {
+  readLocalResume,
+  removeLocalResume,
+  writeLocalResume,
+} from "@/lib/client/resume-local-cache";
+import {
+  deleteRemoteResume,
+  listRemoteResumes,
+  readRemoteResume,
+  saveRemoteResume,
+} from "@/lib/client/resumes-remote";
+import type { YizhiResume } from "@/types/resume";
+
+const PERSIST_IDLE_MS = 2000;
+
+const remoteTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const lastSavedSnapshot = new Map<string, string>();
+const persistInFlight = new Set<string>();
+const persistQueued = new Map<string, YizhiResume>();
+
+function resumeSnapshot(resume: YizhiResume) {
+  return JSON.stringify(resume);
+}
+
+function isResumeDirty(resume: YizhiResume) {
+  const id = resume.metadata.id;
+  return lastSavedSnapshot.get(id) !== resumeSnapshot(resume);
+}
+
+export function isResumeRemoteDirty(resume: YizhiResume) {
+  return isResumeDirty(resume);
+}
+
+/** 编辑区每次变更：先写本机 JSON，再排队服务端 */
+export function mirrorLocalResume(resume: YizhiResume) {
+  writeLocalResume(resume);
+}
+
+/** 打开或从服务端载入后，对齐「已保存」快照，避免误触发 PUT */
+export function markResumeOpened(resume: YizhiResume) {
+  lastSavedSnapshot.set(resume.metadata.id, resumeSnapshot(resume));
+  writeLocalResume(resume);
+}
+
+async function waitResumePersistIdle(id: string) {
+  const start = Date.now();
+  while (persistInFlight.has(id) && Date.now() - start < 15_000) {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+}
+
+async function runResumePersist(resume: YizhiResume) {
+  const id = resume.metadata.id;
+  writeLocalResume(resume);
+  if (!isResumeDirty(resume)) return true;
+
+  if (persistInFlight.has(id)) {
+    persistQueued.set(id, resume);
+    return false;
+  }
+
+  persistInFlight.add(id);
+  const snapshot = resumeSnapshot(resume);
+  try {
+    await saveRemoteResume(resume);
+    lastSavedSnapshot.set(id, snapshot);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    persistInFlight.delete(id);
+    const queued = persistQueued.get(id);
+    if (queued) {
+      persistQueued.delete(id);
+      if (isResumeDirty(queued)) void runResumePersist(queued);
+    }
+  }
+}
+
+export type ResumeSaveOutcome = "saved" | "local-only" | "unchanged";
+
+/** 手动保存 / ⌘S：本机立刻写入，并同步服务端 */
+export async function saveResumeNow(resume: YizhiResume): Promise<ResumeSaveOutcome> {
+  writeLocalResume(resume);
+  const id = resume.metadata.id;
+  const pending = remoteTimers.get(id);
+  if (pending) clearTimeout(pending);
+  remoteTimers.delete(id);
+
+  if (!isResumeDirty(resume)) return "unchanged";
+
+  await waitResumePersistIdle(id);
+  if (!isResumeDirty(resume)) return "unchanged";
+
+  const ok = await runResumePersist(resume);
+  return ok ? "saved" : "local-only";
+}
+
+export async function loadResumeList() {
+  return listRemoteResumes();
+}
+
+export async function openResume(
+  id: string,
+): Promise<{ resume: YizhiResume; source: "remote" | "local" } | null> {
+  const local = readLocalResume(id);
+
+  try {
+    const remote = await readRemoteResume(id);
+    if (remote) {
+      writeLocalResume(remote);
+      return { resume: remote, source: "remote" };
+    }
+  } catch {
+    if (local) return { resume: local, source: "local" };
+    throw new Error("这份简历读不出来");
+  }
+
+  if (local) return { resume: local, source: "local" };
+  return null;
+}
+
+export async function createResume() {
+  const resume = blankResume();
+  await saveRemoteResume(resume);
+  markResumeOpened(resume);
+  return resume;
+}
+
+export async function renameResume(id: string, title: string) {
+  const name = title.trim().slice(0, 80) || "未命名";
+  const resume = await readRemoteResume(id);
+  if (!resume) return;
+  const next: YizhiResume = {
+    ...resume,
+    metadata: {
+      ...resume.metadata,
+      title: name,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+  await saveRemoteResume(next);
+  markResumeOpened(next);
+}
+
+export async function deleteResume(id: string) {
+  const pending = remoteTimers.get(id);
+  if (pending) clearTimeout(pending);
+  remoteTimers.delete(id);
+  lastSavedSnapshot.delete(id);
+  persistQueued.delete(id);
+  removeLocalResume(id);
+  await deleteRemoteResume(id);
+}
+
+/** 编辑区变更：空闲后写入服务端整份 JSON（与上次成功保存比 dirty） */
+export function schedulePersist(resume: YizhiResume) {
+  if (!isResumeDirty(resume)) return;
+  const id = resume.metadata.id;
+  const pending = remoteTimers.get(id);
+  if (pending) clearTimeout(pending);
+  remoteTimers.set(
+    id,
+    setTimeout(() => {
+      remoteTimers.delete(id);
+      void runResumePersist(resume);
+    }, PERSIST_IDLE_MS),
+  );
+}
+
+export function flushPersist(resume: YizhiResume) {
+  const id = resume.metadata.id;
+  writeLocalResume(resume);
+  const pending = remoteTimers.get(id);
+  if (pending) clearTimeout(pending);
+  remoteTimers.delete(id);
+  void runResumePersist(resume);
+}

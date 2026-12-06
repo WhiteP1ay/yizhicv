@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import {
   isPublicApiRoute,
   SESSION_COOKIE_NAME,
-} from "@/lib/session-cookie";
+} from "@/lib/shared/session-cookie";
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

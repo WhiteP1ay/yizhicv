@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
-import { IMAGE_TRAY_DRAG_TYPE } from "@/lib/image-tray-drag";
+import { IMAGE_TRAY_DRAG_TYPE } from "@/lib/client/image-tray-drag";
 import { useImageTray } from "@/store/image-tray";
 import { useResumeStore } from "@/store/resume";
 

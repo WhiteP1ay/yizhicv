@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { aiAccounts, aiHolds, aiLedger } from "@/db/schema";
-import { WELCOME_GRANT_PICO_CNY } from "@/lib/ai-money";
+import { WELCOME_GRANT_PICO_CNY } from "@/lib/shared/ai-money";
 import {
   planTurn,
   type TokenPrices,

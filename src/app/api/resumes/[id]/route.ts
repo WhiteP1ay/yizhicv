@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { parseResumeDocument } from "@/lib/resume-document";
+import { parseResumeDocument } from "@/lib/shared/resume-document";
 import { withApiAuth } from "@/server/api-auth";
 import {
   ResumeError,

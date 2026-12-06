@@ -2,31 +2,25 @@
 
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { AiChat } from "@/components/ai/ai-chat";
 import { AiChatMenu } from "@/components/ai/ai-chat-menu";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { type AiChatMode, readAiMode, writeAiMode } from "@/lib/ai-mode";
+import { type AiChatMode, readAiMode, writeAiMode } from "@/lib/client/ai-mode";
 import {
-  importRemoteThreads,
-  listRemoteThreads,
-  readRemoteThread,
-  saveRemoteThread,
-} from "@/lib/ai-thread-remote";
+  flushThreadPersist,
+  markThreadOpened,
+  scheduleThreadPersist,
+} from "@/lib/client/ai-thread-persist";
+import { listRemoteThreads, readRemoteThread } from "@/lib/client/ai-thread-remote";
 import {
   AI_THREAD_LIMIT,
   type AiChatTurn,
   type AiThread,
   type AiThreadSummary,
-  clearStoredThreads,
-  listThreadSummaries,
-  readCurrentThreadId,
-  readStoredThreads,
-  readThread,
   titleFromMessages,
-  upsertThread,
-  writeCurrentThreadId,
-} from "@/lib/ai-threads";
+} from "@/lib/shared/ai-threads";
 import { useSettingsDialog } from "@/store/api-key-dialog";
 
 function modeLabel(mode: AiChatMode | null) {
@@ -48,15 +42,50 @@ export function AiPanel() {
   const threadIdRef = useRef<string | null>(null);
   const threadCache = useRef(new Map<string, AiThread>());
   const epoch = useRef(0);
+  const pendingWasTrue = useRef(false);
+
+  const persistError = useCallback((error: unknown) => {
+    toast.error(error instanceof Error ? error.message : "对话暂时存不下");
+  }, []);
 
   const showThread = useCallback((thread: AiThread) => {
     threadCache.current.set(thread.id, thread);
+    markThreadOpened(thread);
     threadIdRef.current = thread.id;
     setThreadId(thread.id);
-    writeCurrentThreadId(thread.id);
     setMessages(thread.messages);
     setViewKey(thread.id);
   }, []);
+
+  useEffect(() => {
+    const flushActive = () => {
+      const id = threadIdRef.current;
+      if (!id) return;
+      const thread = threadCache.current.get(id);
+      if (thread) flushThreadPersist(thread, persistError);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushActive();
+    };
+    window.addEventListener("pagehide", flushActive);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushActive);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flushActive();
+    };
+  }, [persistError]);
+
+  useEffect(() => {
+    if (pendingWasTrue.current && !pending) {
+      const id = threadIdRef.current;
+      if (id) {
+        const thread = threadCache.current.get(id);
+        if (thread) flushThreadPersist(thread, persistError);
+      }
+    }
+    pendingWasTrue.current = pending;
+  }, [pending, persistError]);
 
   useEffect(() => {
     if (status !== "ready" || !user) return;
@@ -64,48 +93,26 @@ export function AiPanel() {
     let cancelled = false;
     const stale = () => cancelled || epoch.current !== ticket;
 
-    const loadLocal = () => {
-      for (const thread of readStoredThreads()) {
-        threadCache.current.set(thread.id, thread);
-      }
-      setThreads(listThreadSummaries());
-      const currentId = readCurrentThreadId();
-      const current = currentId ? readThread(currentId) : null;
-      if (current) showThread(current);
-    };
-
-    const run = async () => {
-      const nextMode = readAiMode();
-      const local = readStoredThreads();
-      const summaries =
-        local.length > 0
-          ? await importRemoteThreads(local)
-          : await listRemoteThreads();
-      if (stale()) return;
-      if (!summaries) {
-        loadLocal();
-        setMode(nextMode);
-        setReady(true);
-        return;
-      }
-      if (local.length > 0) clearStoredThreads();
-      setThreads(summaries);
-
-      const currentId = readCurrentThreadId();
-      if (currentId && epoch.current === ticket) {
-        const thread = await readRemoteThread(currentId);
+    void (async () => {
+      try {
+        const summaries = await listRemoteThreads();
         if (stale()) return;
-        if (thread) showThread(thread);
+        setThreads(summaries);
+        setMode(readAiMode());
+        setReady(true);
+      } catch (error) {
+        if (stale()) return;
+        toast.error(error instanceof Error ? error.message : "对话列表读不出来");
+        setThreads([]);
+        setMode(readAiMode());
+        setReady(true);
       }
-      setMode(nextMode);
-      setReady(true);
-    };
+    })();
 
-    void run();
     return () => {
       cancelled = true;
     };
-  }, [showThread, status, user]);
+  }, [status, user]);
 
   const choose = (next: AiChatMode) => {
     writeAiMode(next);
@@ -126,7 +133,6 @@ export function AiPanel() {
     threadCache.current.set(id, thread);
     threadIdRef.current = id;
     setThreadId(id);
-    writeCurrentThreadId(id);
     const summary: AiThreadSummary = {
       id,
       title: thread.title,
@@ -138,16 +144,18 @@ export function AiPanel() {
         AI_THREAD_LIMIT,
       ),
     );
-    void saveRemoteThread(thread).then((ok) => {
-      if (!ok) upsertThread(thread);
-    });
+    scheduleThreadPersist(thread, persistError);
   };
 
   const startNew = () => {
     if (pending) return;
+    const id = threadIdRef.current;
+    if (id) {
+      const thread = threadCache.current.get(id);
+      if (thread) flushThreadPersist(thread, persistError);
+    }
     threadIdRef.current = null;
     setThreadId(null);
-    writeCurrentThreadId(null);
     setMessages([]);
     setViewKey(crypto.randomUUID());
   };
@@ -162,10 +170,14 @@ export function AiPanel() {
     }
     epoch.current += 1;
     const ticket = epoch.current;
-    void readRemoteThread(id).then((thread) => {
-      if (!thread || epoch.current !== ticket) return;
-      showThread(thread);
-    });
+    void readRemoteThread(id)
+      .then((thread) => {
+        if (!thread || epoch.current !== ticket) return;
+        showThread(thread);
+      })
+      .catch((error) => {
+        toast.error(error instanceof Error ? error.message : "对话读不出来");
+      });
   };
 
   const currentTitle =

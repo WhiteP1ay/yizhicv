@@ -24,7 +24,7 @@ import {
 import { ResumeTable } from "@/components/editor/extensions/side-layout";
 import { TextAlign } from "@/components/editor/extensions/text-align";
 import { Button } from "@/components/ui/button";
-import { IMAGE_TRAY_DRAG_TYPE, readImageTrayDrag } from "@/lib/image-tray-drag";
+import { IMAGE_TRAY_DRAG_TYPE, readImageTrayDrag } from "@/lib/client/image-tray-drag";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { confirmDialog } from "@/store/confirm-dialog";
 import { useResumeStore } from "@/store/resume";

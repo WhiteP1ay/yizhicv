@@ -1,3 +1,5 @@
+import "@/lib/client/require-browser";
+
 export const IMAGE_TRAY_DRAG_TYPE = "application/x-yizhicv-image";
 
 export type ImageTrayDragPayload = {

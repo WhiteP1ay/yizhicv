@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { AiThread } from "@/lib/ai-threads";
+import type { AiThread } from "@/lib/shared/ai-threads";
 import {
   AiThreadError,
   importAiThreads,

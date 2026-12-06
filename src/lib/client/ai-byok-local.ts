@@ -1,4 +1,6 @@
-import { type AiProviderId, parseInlineByok } from "@/lib/ai-providers";
+import "@/lib/client/require-browser";
+
+import { type AiProviderId, parseInlineByok } from "@/lib/shared/ai-providers";
 
 const STORAGE_KEY = "yizhicv.ai-byok.v1";
 export const BYOK_SYNC_FLAG = "yizhicv.ai-byok-sync";

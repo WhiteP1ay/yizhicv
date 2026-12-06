@@ -1,4 +1,6 @@
-import { parseResumeDocument, type ResumeSummary } from "@/lib/resume-document";
+import "@/lib/client/require-browser";
+
+import { parseResumeDocument, type ResumeSummary } from "@/lib/shared/resume-document";
 import type { YizhiResume } from "@/types/resume";
 
 async function readError(response: Response, fallback: string) {

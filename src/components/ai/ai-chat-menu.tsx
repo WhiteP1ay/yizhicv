@@ -15,8 +15,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { AiChatMode } from "@/lib/ai-mode";
-import { AI_THREAD_PAGE, type AiThreadSummary } from "@/lib/ai-threads";
+import type { AiChatMode } from "@/lib/client/ai-mode";
+import { AI_THREAD_PAGE, type AiThreadSummary } from "@/lib/shared/ai-threads";
 
 export function AiChatMenu({
   mode,

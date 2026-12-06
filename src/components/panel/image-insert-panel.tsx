@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { fileNameFromImageUrl, isRemoteImageUrl } from "@/lib/image-url";
+import { fileNameFromImageUrl, isRemoteImageUrl } from "@/lib/shared/image-url";
 import { useImageTray } from "@/store/image-tray";
 import { useResumeStore } from "@/store/resume";
 import { ConfigCard } from "./config-card";

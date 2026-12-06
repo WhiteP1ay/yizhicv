@@ -2,7 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 import type React from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/shared/utils";
 import { useResumeStore } from "@/store/resume";
 
 interface ConfigCardProps extends React.ComponentProps<"div"> {

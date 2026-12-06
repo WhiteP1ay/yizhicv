@@ -2,12 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   flushPersist,
+  markResumeOpened,
+  mirrorLocalResume,
   openResume,
   schedulePersist,
-} from "@/lib/resume-library";
+} from "@/lib/client/resume-library";
 import { useResumeStore } from "@/store/resume";
 
 export function useResumeDocument(resumeId: string) {
@@ -23,15 +26,29 @@ export function useResumeDocument(resumeId: string) {
     readyRef.current = false;
     setReady(false);
     void (async () => {
-      const resume = await openResume(resumeId);
-      if (cancelled) return;
-      if (!resume) {
+      try {
+        const opened = await openResume(resumeId);
+        if (cancelled) return;
+        if (!opened) {
+          router.replace("/list");
+          return;
+        }
+        if (opened.source === "local") {
+          toast.message("已打开本机备份", {
+            description: "账号暂时连不上，改完后可保存到云端",
+          });
+        }
+        importResume(opened.resume);
+        markResumeOpened(opened.resume);
+        readyRef.current = true;
+        setReady(true);
+      } catch (error) {
+        if (cancelled) return;
+        toast.error(
+          error instanceof Error ? error.message : "这份简历读不出来",
+        );
         router.replace("/list");
-        return;
       }
-      importResume(resume);
-      readyRef.current = true;
-      setReady(true);
     })();
     return () => {
       cancelled = true;
@@ -43,16 +60,30 @@ export function useResumeDocument(resumeId: string) {
       if (!readyRef.current) return;
       if (state.resume === previous.resume) return;
       if (state.resume.metadata.id !== resumeId) return;
+      mirrorLocalResume(state.resume);
       schedulePersist(state.resume);
     });
   }, [resumeId]);
 
   useEffect(() => {
-    return () => {
+    const flushCurrent = () => {
       if (!readyRef.current) return;
       const current = useResumeStore.getState().resume;
       if (current.metadata.id !== resumeId) return;
       flushPersist(current);
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushCurrent();
+    };
+
+    window.addEventListener("pagehide", flushCurrent);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.removeEventListener("pagehide", flushCurrent);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flushCurrent();
     };
   }, [resumeId]);
 

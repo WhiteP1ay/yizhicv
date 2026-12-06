@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
+import { SESSION_COOKIE_NAME } from "@/lib/shared/session-cookie";
 import { db, identities, sessions, users } from "@/db";
 import type { PublicUser } from "@/types/auth";
 

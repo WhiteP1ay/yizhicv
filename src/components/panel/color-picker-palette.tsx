@@ -5,7 +5,7 @@ import type React from "react";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/shared/utils";
 import { useResumeStore } from "@/store/resume";
 
 export interface ColorPreset {

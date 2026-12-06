@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/image-upload";
+import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/shared/image-upload";
 import { withApiAuth } from "@/server/api-auth";
 import {
   deleteUserImageByUrl,

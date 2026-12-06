@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { parseInlineByok } from "@/lib/ai-providers";
+import { parseInlineByok } from "@/lib/shared/ai-providers";
 import {
   beginDirectUse,
   releaseDirectUse,

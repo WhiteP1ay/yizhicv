@@ -8,7 +8,7 @@ import {
   RESUME_LIMIT,
   type ResumeSummary,
   resumePreviewHtml,
-} from "@/lib/resume-document";
+} from "@/lib/shared/resume-document";
 import type { YizhiResume } from "@/types/resume";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];

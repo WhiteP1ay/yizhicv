@@ -3,7 +3,7 @@ import {
   isAiProviderId,
   parseByokApiKey,
   parseByokModel,
-} from "@/lib/ai-providers";
+} from "@/lib/shared/ai-providers";
 import { withApiAuth } from "@/server/api-auth";
 import {
   ByokStoreError,

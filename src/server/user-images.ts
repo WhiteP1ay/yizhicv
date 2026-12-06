@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, ilike, lt, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db, userImages, users } from "@/db";
-import { IMAGE_UPLOAD_TYPES, type ImageUploadType } from "@/lib/image-upload";
+import { IMAGE_UPLOAD_TYPES, type ImageUploadType } from "@/lib/shared/image-upload";
 import {
   deleteStoredObject,
   objectKeyFromPublicUrl,

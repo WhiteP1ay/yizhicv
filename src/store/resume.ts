@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 import { temporal } from "zundo";
 import { create } from "zustand";
-import { blankResume, clearedResume } from "@/lib/resume-document";
+import { blankResume, clearedResume } from "@/lib/shared/resume-document";
 import {
   defaultResume,
   type ResumeSection,

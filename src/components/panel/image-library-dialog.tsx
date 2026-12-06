@@ -11,8 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/image-upload";
-import { releaseStoredImage } from "@/lib/release-stored-image";
+import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/shared/image-upload";
+import { releaseStoredImage } from "@/lib/client/release-stored-image";
 import { useImageTray } from "@/store/image-tray";
 import { useResumeStore } from "@/store/resume";
 

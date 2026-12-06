@@ -15,15 +15,15 @@ import {
   readLocalByok,
   syncLocalByok,
   writeLocalByok,
-} from "@/lib/ai-byok-local";
-import { WELCOME_GRANT_PICO_CNY } from "@/lib/ai-money";
+} from "@/lib/client/ai-byok-local";
+import { WELCOME_GRANT_PICO_CNY } from "@/lib/shared/ai-money";
 import {
   AI_PROVIDERS,
   type AiProviderId,
   isAiProviderId,
   parseByokApiKey,
   parseByokModel,
-} from "@/lib/ai-providers";
+} from "@/lib/shared/ai-providers";
 import { useSettingsDialog } from "@/store/api-key-dialog";
 
 function isMac() {

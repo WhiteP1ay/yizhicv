@@ -8,7 +8,7 @@ import {
 } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { aiByok, db } from "@/db";
-import { type AiProviderId, isAiProviderId } from "@/lib/ai-providers";
+import { type AiProviderId, isAiProviderId } from "@/lib/shared/ai-providers";
 
 const SALT = "yizhicv.byok.v1";
 

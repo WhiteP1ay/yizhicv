@@ -1,3 +1,5 @@
+import "@/lib/client/require-browser";
+
 export async function releaseStoredImage(src: string) {
   try {
     const response = await fetch("/api/uploads", {

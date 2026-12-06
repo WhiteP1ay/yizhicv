@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAiProviderId, parseByokApiKey } from "@/lib/ai-providers";
+import { isAiProviderId, parseByokApiKey } from "@/lib/shared/ai-providers";
 import { withApiAuth } from "@/server/api-auth";
 import { ByokStoreError, readByokSecret } from "@/server/byok-store";
 import {

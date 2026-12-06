@@ -173,7 +173,7 @@ A：注册登录、看广告、有收费功能、收集个人信息、样式过�
 - **状态管理**：[Zustand](https://github.com/pmndrs/zustand) (轻量响应式与 LocalStorage 持久化)
 - **富文本引擎**：[Tiptap 全家桶](https://tiptap.dev/) (`@tiptap/react`, `@tiptap/pm`, StarterKit, 链接/下划线/颜色/脱敏扩展)
 - **拖拽编排**：[@dnd-kit](https://dndkit.com/) (`@dnd-kit/core`, `@dnd-kit/sortable`, 现代化 React 19 弹性拖拽排序)
-- **代码编辑器**：[CodeMirror 6](https://codemirror.net/) (`@uiw/react-codemirror` + `@codemirror/lang-css`, 轻量无 WebWorker 负担)
+- **代码编辑器**：[CodeMirror 6](https://codemirror.net/) (`@uiw/react-codemirror` + `@codemirror/lang-json`, 轻量无 WebWorker 负担)
 - **图标系统**：[Lucide React](https://lucide.dev/) + [@icons-pack/react-simple-icons](https://simpleicons.org/) (技术品牌与社交全量 SVG 图标)
 - **图片裁剪**：[react-image-crop](https://github.com/DominicTobias/react-image-crop) (轻量无头头像裁剪器)
 - **通知与工具**：[Sonner](https://sonner.emilkowal.ski/) (现代化 Toast 通知) + [nanoid](https://github.com/ai/nanoid) (紧凑安全唯一 ID)

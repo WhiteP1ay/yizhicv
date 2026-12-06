@@ -1,6 +1,6 @@
 import "server-only";
 
-import { type AiProviderId, parseByokModel } from "@/lib/ai-providers";
+import { type AiProviderId, parseByokModel } from "@/lib/shared/ai-providers";
 import { resolveProviderEndpoint } from "@/server/ai-providers";
 
 export class ProviderModelsError extends Error {

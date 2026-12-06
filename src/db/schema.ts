@@ -290,7 +290,7 @@ export const aiThreadsRelations = relations(aiThreads, ({ one }) => ({
   }),
 }));
 
-/** 登录用户的简历（须会话有效）；IndexedDB 仅作客户端缓存。 */
+/** 登录用户的简历文档（须会话有效）。 */
 export const resumes = pgTable(
   "resumes",
   {

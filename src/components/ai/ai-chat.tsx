@@ -19,9 +19,9 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
-import { readLocalByok } from "@/lib/ai-byok-local";
-import type { AiChatMode } from "@/lib/ai-mode";
-import type { AiChatTurn } from "@/lib/ai-threads";
+import { readLocalByok } from "@/lib/client/ai-byok-local";
+import type { AiChatMode } from "@/lib/client/ai-mode";
+import type { AiChatTurn } from "@/lib/shared/ai-threads";
 
 const REPLY_DELTA_MS = 16;
 

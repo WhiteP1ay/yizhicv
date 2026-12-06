@@ -8,7 +8,7 @@ import {
   type AiThread,
   type AiThreadSummary,
   titleFromMessages,
-} from "@/lib/ai-threads";
+} from "@/lib/shared/ai-threads";
 
 const MAX_MESSAGES = 80;
 const MAX_MESSAGE_CHARS = 8000;

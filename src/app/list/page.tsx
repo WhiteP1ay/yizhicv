@@ -20,13 +20,13 @@ import {
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import type { ResumeSummary } from "@/lib/resume-document";
+import type { ResumeSummary } from "@/lib/shared/resume-document";
 import {
   createResume,
   deleteResume,
   loadResumeList,
   renameResume,
-} from "@/lib/resume-library";
+} from "@/lib/client/resume-library";
 import { confirmDialog } from "@/store/confirm-dialog";
 
 function formatWhen(value: string) {
@@ -51,9 +51,9 @@ export default function ResumeListPage() {
   const blockOpen = useRef(false);
 
   const reload = useCallback(async () => {
-    const result = await loadResumeList();
-    setResumes(result.resumes);
-    return result;
+    const resumes = await loadResumeList();
+    setResumes(resumes);
+    return resumes;
   }, []);
 
   useEffect(() => {
@@ -73,12 +73,17 @@ export default function ResumeListPage() {
     }
     let cancelled = false;
     void (async () => {
-      const result = await reload();
-      if (cancelled) return;
-      if (!result.synced) {
-        toast.error("账号暂时连不上，先显示这台浏览器里的简历");
+      try {
+        await reload();
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(
+            error instanceof Error ? error.message : "简历列表读不出来",
+          );
+          setResumes([]);
+        }
       }
-      setReady(true);
+      if (!cancelled) setReady(true);
     })();
     return () => {
       cancelled = true;
