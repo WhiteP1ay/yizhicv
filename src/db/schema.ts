@@ -268,7 +268,7 @@ export const aiByokRelations = relations(aiByok, ({ one }) => ({
   }),
 }));
 
-/** 登录用户的 AI 对话。未登录的对话只留在浏览器本地。 */
+/** 登录用户的 AI 对话（须会话有效）。 */
 export const aiThreads = pgTable(
   "ai_threads",
   {
@@ -290,7 +290,7 @@ export const aiThreadsRelations = relations(aiThreads, ({ one }) => ({
   }),
 }));
 
-/** 登录用户的简历。未登录的简历只留在这台浏览器。 */
+/** 登录用户的简历（须会话有效）；IndexedDB 仅作客户端缓存。 */
 export const resumes = pgTable(
   "resumes",
   {

@@ -1,11 +1,12 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
-import type { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
+import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
 import { db, identities, sessions, users } from "@/db";
 import type { PublicUser } from "@/types/auth";
 
-const SESSION_COOKIE = "yizhicv_session";
+const SESSION_COOKIE = SESSION_COOKIE_NAME;
 const OAUTH_STATE_COOKIE = "yizhicv_oauth_state";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
@@ -166,6 +167,17 @@ export async function currentUser(
     .limit(1);
 
   return row ? toPublicUser(row) : null;
+}
+
+/** 业务接口入口：未登录则直接返回 401 JSON，避免各路由重复判断 */
+export async function requireCurrentUser(
+  request: NextRequest,
+): Promise<PublicUser | NextResponse> {
+  const user = await currentUser(request);
+  if (!user) {
+    return NextResponse.json({ message: "请先登录" }, { status: 401 });
+  }
+  return user;
 }
 
 export async function deleteSession(token: string) {

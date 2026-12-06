@@ -1,19 +1,13 @@
-import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/image-upload";
-import { currentUser } from "@/server/auth";
+import { withApiAuth } from "@/server/api-auth";
 import {
   deleteUserImageByUrl,
   listUserImages,
   reserveUserImage,
 } from "@/server/user-images";
 
-export async function POST(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
-
+export const POST = withApiAuth(async (request, user) => {
   const body: { contentType?: unknown; size?: unknown; name?: unknown } =
     await request.json().catch(() => ({}));
   const contentType =
@@ -47,14 +41,9 @@ export async function POST(request: NextRequest) {
     uploadUrl: reserved.uploadUrl,
     publicUrl: reserved.publicUrl,
   });
-}
+});
 
-export async function DELETE(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
-
+export const DELETE = withApiAuth(async (request, user) => {
   const body: { src?: unknown } = await request.json().catch(() => ({}));
   const src = typeof body.src === "string" ? body.src : "";
   if (!src) {
@@ -69,14 +58,10 @@ export async function DELETE(request: NextRequest) {
     );
   }
   return NextResponse.json({ ok: true });
-}
+});
 
-export async function GET(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+export const GET = withApiAuth(async (request, user) => {
   const query = request.nextUrl.searchParams.get("q") ?? "";
   const images = await listUserImages(user.id, query);
   return NextResponse.json({ images });
-}
+});

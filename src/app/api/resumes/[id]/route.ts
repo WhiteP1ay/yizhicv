@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { parseResumeDocument } from "@/lib/resume-document";
-import { currentUser } from "@/server/auth";
+import { withApiAuth } from "@/server/api-auth";
 import {
   ResumeError,
   readResume,
@@ -18,14 +18,9 @@ function failure(error: unknown, fallback: string) {
   return NextResponse.json({ message: fallback }, { status: 503 });
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+type IdParams = { params: Promise<{ id: string }> };
+
+export const GET = withApiAuth<IdParams>(async (_request, user, { params }) => {
   const { id } = await params;
   try {
     const resume = await readResume(user.id, id);
@@ -36,16 +31,9 @@ export async function GET(
   } catch (error) {
     return failure(error, "这份简历读不出来");
   }
-}
+});
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+export const PUT = withApiAuth<IdParams>(async (request, user, { params }) => {
   const { id } = await params;
   const body: { resume?: unknown } = await request.json().catch(() => ({}));
   const resume = parseResumeDocument(body.resume);
@@ -62,16 +50,9 @@ export async function PUT(
   } catch (error) {
     return failure(error, "简历暂时存不下");
   }
-}
+});
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+export const DELETE = withApiAuth<IdParams>(async (_request, user, { params }) => {
   const { id } = await params;
   try {
     await removeResume(user.id, id);
@@ -79,4 +60,4 @@ export async function DELETE(
   } catch (error) {
     return failure(error, "这份简历删不掉");
   }
-}
+});

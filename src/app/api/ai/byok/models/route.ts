@@ -1,6 +1,6 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { isAiProviderId, parseByokApiKey } from "@/lib/ai-providers";
-import { currentUser } from "@/server/auth";
+import { withApiAuth } from "@/server/api-auth";
 import { ByokStoreError, readByokSecret } from "@/server/byok-store";
 import {
   listProviderModels,
@@ -23,7 +23,7 @@ function failure(error: unknown) {
   return NextResponse.json({ message: "暂时拉不到模型列表" }, { status: 502 });
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withApiAuth(async (request, user) => {
   const body: {
     provider?: unknown;
     apiKey?: unknown;
@@ -39,13 +39,6 @@ export async function POST(request: NextRequest) {
   try {
     let apiKey = submitted;
     if (!apiKey) {
-      const user = await currentUser(request);
-      if (!user) {
-        return NextResponse.json(
-          { message: "请填写 API key" },
-          { status: 400 },
-        );
-      }
       const existing = await readByokSecret(user.id);
       if (!existing || existing.provider !== body.provider) {
         return NextResponse.json(
@@ -60,4 +53,4 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return failure(error);
   }
-}
+});

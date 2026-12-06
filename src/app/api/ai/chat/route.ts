@@ -10,7 +10,7 @@ import {
   MAX_OUTPUT_TOKENS,
   type TokenPrices,
 } from "@/server/ai-pricing";
-import { currentUser } from "@/server/auth";
+import { withApiAuth } from "@/server/api-auth";
 import { ByokStoreError, readByokSecret } from "@/server/byok-store";
 import {
   platformUsage,
@@ -41,12 +41,6 @@ function parseMessages(value: unknown): ChatTurn[] | null {
   }
   if (messages[messages.length - 1]?.role !== "user") return null;
   return messages;
-}
-
-async function readAccountByok(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) return null;
-  return readByokSecret(user.id);
 }
 
 function isTimeout(error: unknown): boolean {
@@ -159,7 +153,7 @@ function platformStreamResponse(options: {
   });
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withApiAuth(async (request, user) => {
   const body: { mode?: unknown; messages?: unknown; byok?: unknown } =
     await request.json().catch(() => ({}));
   const mode =
@@ -175,7 +169,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: inline.error }, { status: 400 });
     }
     try {
-      const saved = inline ?? (await readAccountByok(request));
+      const saved = inline ?? (await readByokSecret(user.id));
       if (!saved) {
         return NextResponse.json(
           { message: "请先配置 API key" },
@@ -206,10 +200,6 @@ export async function POST(request: NextRequest) {
   }
 
   {
-    const user = await currentUser(request);
-    if (!user) {
-      return NextResponse.json({ message: "请先登录" }, { status: 401 });
-    }
     const apiKey = readPlatformKey();
     if (!apiKey) {
       return NextResponse.json({ message: "模型服务未就绪" }, { status: 503 });
@@ -263,4 +253,4 @@ export async function POST(request: NextRequest) {
       );
     }
   }
-}
+});

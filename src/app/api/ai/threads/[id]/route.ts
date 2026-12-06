@@ -1,15 +1,10 @@
-import { type NextRequest, NextResponse } from "next/server";
-import { currentUser } from "@/server/auth";
+import { NextResponse } from "next/server";
 import { readAiThread } from "@/server/ai-threads";
+import { withApiAuth } from "@/server/api-auth";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+type IdParams = { params: Promise<{ id: string }> };
+
+export const GET = withApiAuth<IdParams>(async (_request, user, { params }) => {
   const { id } = await params;
   try {
     const thread = await readAiThread(user.id, id);
@@ -20,4 +15,4 @@ export async function GET(
   } catch {
     return NextResponse.json({ message: "对话暂时读不出来" }, { status: 503 });
   }
-}
+});

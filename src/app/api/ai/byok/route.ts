@@ -1,10 +1,10 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import {
   isAiProviderId,
   parseByokApiKey,
   parseByokModel,
 } from "@/lib/ai-providers";
-import { currentUser } from "@/server/auth";
+import { withApiAuth } from "@/server/api-auth";
 import {
   ByokStoreError,
   clearByokSecret,
@@ -40,25 +40,16 @@ function modelsFailure(error: unknown) {
   return NextResponse.json({ message: "暂时拉不到模型列表" }, { status: 502 });
 }
 
-export async function GET(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+export const GET = withApiAuth(async (_request, user) => {
   try {
     const status = await readByokStatus(user.id);
     return NextResponse.json(status);
   } catch (error) {
     return storeFailure(error);
   }
-}
+});
 
-export async function PUT(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
-
+export const PUT = withApiAuth(async (request, user) => {
   const body: {
     provider?: unknown;
     apiKey?: unknown;
@@ -107,17 +98,13 @@ export async function PUT(request: NextRequest) {
     }
     return storeFailure(error);
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+export const DELETE = withApiAuth(async (_request, user) => {
   try {
     await clearByokSecret(user.id);
     return NextResponse.json({ provider: null, configured: false });
   } catch (error) {
     return storeFailure(error);
   }
-}
+});

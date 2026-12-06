@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import type { AiThread } from "@/lib/ai-threads";
 import {
   AiThreadError,
@@ -7,7 +7,7 @@ import {
   parseStoredThread,
   saveAiThread,
 } from "@/server/ai-threads";
-import { currentUser } from "@/server/auth";
+import { withApiAuth } from "@/server/api-auth";
 
 function failure(error: unknown) {
   if (error instanceof AiThreadError) {
@@ -19,24 +19,16 @@ function failure(error: unknown) {
   return NextResponse.json({ message: "对话暂时存不下" }, { status: 503 });
 }
 
-export async function GET(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+export const GET = withApiAuth(async (_request, user) => {
   try {
     const threads = await listAiThreads(user.id);
     return NextResponse.json({ threads });
   } catch (error) {
     return failure(error);
   }
-}
+});
 
-export async function PUT(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+export const PUT = withApiAuth(async (request, user) => {
   const body: unknown = await request.json().catch(() => null);
   const thread = parseStoredThread(body);
   if (!thread) {
@@ -52,13 +44,9 @@ export async function PUT(request: NextRequest) {
   } catch (error) {
     return failure(error);
   }
-}
+});
 
-export async function POST(request: NextRequest) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+export const POST = withApiAuth(async (request, user) => {
   const body: { threads?: unknown } = await request.json().catch(() => ({}));
   if (!Array.isArray(body.threads)) {
     return NextResponse.json({ message: "对话格式不正确" }, { status: 400 });
@@ -78,4 +66,4 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return failure(error);
   }
-}
+});

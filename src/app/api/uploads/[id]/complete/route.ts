@@ -1,20 +1,13 @@
-import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { currentUser } from "@/server/auth";
+import { withApiAuth } from "@/server/api-auth";
 import { completeUserImage } from "@/server/user-images";
 
 const imageIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const user = await currentUser(request);
-  if (!user) {
-    return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  }
+type IdParams = { params: Promise<{ id: string }> };
 
+export const POST = withApiAuth<IdParams>(async (_request, user, { params }) => {
   const { id } = await params;
   if (!imageIdPattern.test(id)) {
     return NextResponse.json({ message: "上传记录不存在" }, { status: 404 });
@@ -28,4 +21,4 @@ export async function POST(
     );
   }
   return NextResponse.json({ publicUrl: completed.publicUrl });
-}
+});
