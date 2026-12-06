@@ -13,9 +13,10 @@ export const resumeLayoutSchema = z.object({
 });
 export type ResumeLayout = z.infer<typeof resumeLayoutSchema>;
 
-export const rightPanelTabSchema = z
-  .enum(["design", "insert", "sections", "json", "ai"])
-  .default("design");
+export const rightPanelTabSchema = z.preprocess(
+  (value) => (value === "sections" ? "design" : value),
+  z.enum(["design", "insert", "json", "ai"]).default("design"),
+);
 export type RightPanelTab = z.infer<typeof rightPanelTabSchema>;
 
 export const resumeSettingsSchema = z.object({

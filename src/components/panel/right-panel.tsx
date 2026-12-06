@@ -3,7 +3,6 @@
 import {
   ChevronRight,
   FileCode,
-  Layers,
   Palette,
   PlusCircle,
   Sparkles,
@@ -36,11 +35,6 @@ const BASE_TABS: TabItem[] = [
     id: "insert",
     title: "插入",
     icon: PlusCircle,
-  },
-  {
-    id: "sections",
-    title: "模块",
-    icon: Layers,
   },
 ];
 
@@ -105,6 +99,13 @@ export const RightPanel: React.FC = () => {
     }
     aiWasShown.current = showAiContent;
   }, [showAiContent, setIsCollapsed, activeTab, setActiveTab]);
+
+  // 已移除「模块」标签；旧会话若仍停在 sections，回到设计
+  useEffect(() => {
+    if ((activeTab as string) === "sections") {
+      setActiveTab("design");
+    }
+  }, [activeTab, setActiveTab]);
 
   const availableTabs: TabItem[] = [
     ...BASE_TABS,
@@ -252,15 +253,6 @@ export const RightPanel: React.FC = () => {
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           {activeTab === "design" && <DesignTokenPanel />}
           {activeTab === "insert" && <InsertPanel />}
-          {activeTab === "sections" && (
-            <div className="flex-1 p-6 flex flex-col items-center justify-center text-center text-slate-400 text-xs">
-              <Layers className="size-8 text-slate-300 mb-2 stroke-[1.5]" />
-              <p className="font-medium text-slate-600">模块结构视图</p>
-              <p className="text-[11px] text-slate-400 mt-1">
-                支持拖拽重排、显隐控制与跨栏调配
-              </p>
-            </div>
-          )}
           {showAiContent && (
             <div
               className={`flex-1 flex-col min-h-0 overflow-hidden ${
