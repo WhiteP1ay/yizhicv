@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,7 +11,6 @@ import {
 } from "@/components/ui/dialog";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
-  BYOK_SYNC_FLAG,
   clearLocalByok,
   readLocalByok,
   syncLocalByok,
@@ -26,7 +25,6 @@ import {
   parseByokModel,
 } from "@/lib/ai-providers";
 import { useSettingsDialog } from "@/store/api-key-dialog";
-import { useLoginDialog } from "@/store/login-dialog";
 
 function isMac() {
   return /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -47,9 +45,6 @@ export function SettingsDialog() {
   const open = useSettingsDialog((state) => state.open);
   const setOpen = useSettingsDialog((state) => state.setOpen);
   const { user } = useCurrentUser();
-  const setLoginOpen = useLoginDialog((state) => state.setOpen);
-  const loginOpen = useLoginDialog((state) => state.open);
-  const askedLogin = useRef(false);
   const [provider, setProvider] = useState<AiProviderId>("openai");
   const [savedProvider, setSavedProvider] = useState<AiProviderId | null>(null);
   const [model, setModel] = useState("");
@@ -77,23 +72,7 @@ export function SettingsDialog() {
   }, [setOpen]);
 
   useEffect(() => {
-    if (!askedLogin.current || loginOpen || user) return;
-    askedLogin.current = false;
-    sessionStorage.removeItem(BYOK_SYNC_FLAG);
-  }, [loginOpen, user]);
-
-  useEffect(() => {
-    if (!user) return;
-    if (sessionStorage.getItem(BYOK_SYNC_FLAG) !== "1") return;
-    sessionStorage.removeItem(BYOK_SYNC_FLAG);
-    void syncLocalByok().then((result) => {
-      if (result.ok) toast.success("已同步到账号");
-      else if (result.message) toast.error(result.message);
-    });
-  }, [user]);
-
-  useEffect(() => {
-    if (!open) return;
+    if (!open || !user) return;
     setApiKey("");
     const local = readLocalByok();
     if (local) {
@@ -104,19 +83,6 @@ export function SettingsDialog() {
       setModels(local.model ? [local.model] : []);
       setConfigured(true);
       setKeySource("local");
-    } else if (!user) {
-      setModels([]);
-      setModel("");
-      setConfigured(false);
-      setSavedProvider(null);
-      setSavedModel(null);
-      setKeySource(null);
-    }
-
-    if (!user) {
-      setAllowance(null);
-      setAllowanceError(false);
-      return;
     }
 
     let cancelled = false;
@@ -211,10 +177,6 @@ export function SettingsDialog() {
       const payload: { message?: string; models?: string[] } = await response
         .json()
         .catch(() => ({}));
-      if (response.status === 401) {
-        setLoginOpen(true);
-        return;
-      }
       if (!response.ok || !Array.isArray(payload.models)) {
         toast.error(payload.message ?? "暂时拉不到模型列表");
         return;
@@ -263,21 +225,9 @@ export function SettingsDialog() {
       toast.error("请先保存到本地");
       return;
     }
-    if (!user) {
-      askedLogin.current = true;
-      sessionStorage.setItem(BYOK_SYNC_FLAG, "1");
-      setLoginOpen(true);
-      return;
-    }
     setSyncing(true);
     try {
       const result = await syncLocalByok();
-      if (result.status === 401) {
-        askedLogin.current = true;
-        sessionStorage.setItem(BYOK_SYNC_FLAG, "1");
-        setLoginOpen(true);
-        return;
-      }
       if (!result.ok) {
         toast.error(result.message ?? "同步失败");
         return;
@@ -301,10 +251,6 @@ export function SettingsDialog() {
   const clear = async () => {
     clearLocalByok();
     resetForm();
-    if (!user) {
-      toast.success("已清除");
-      return;
-    }
     const response = await fetch("/api/ai/byok", { method: "DELETE" });
     if (!response.ok) {
       toast.error("本地已清除，账号里的配置还在");
@@ -349,8 +295,7 @@ export function SettingsDialog() {
             <section className="mt-5">
               <h3 className="text-xs font-medium text-slate-800">BYOK 模式</h3>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                使用你自己的 API
-                key，不消耗账号额度。配置默认存在这台浏览器，登录并同步后可跨设备使用。
+                使用你自己的 API key，不消耗账号额度。可先保存在本地，再同步到账号以便跨设备使用。
               </p>
               <form
                 className="mt-3 space-y-2.5"
@@ -482,45 +427,29 @@ export function SettingsDialog() {
             <section className="mt-6 border-t border-slate-100 pt-5">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-xs font-medium text-slate-800">账号额度</h3>
-                {user && allowance !== null ? (
+                {allowance !== null ? (
                   <span className="text-[11px] text-slate-400">
                     剩余 {percent}%
                   </span>
                 ) : null}
               </div>
-              {user ? (
-                allowanceError ? (
-                  <p className="mt-3 text-[11px] text-slate-400">
-                    额度暂时不可用
-                  </p>
-                ) : (
-                  <div
-                    className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200"
-                    role="progressbar"
-                    aria-label="账号剩余额度"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={percent}
-                  >
-                    <div
-                      className="h-full rounded-full bg-slate-500"
-                      style={{ width: `${allowance === null ? 0 : percent}%` }}
-                    />
-                  </div>
-                )
+              {allowanceError ? (
+                <p className="mt-3 text-[11px] text-slate-400">
+                  额度暂时不可用
+                </p>
               ) : (
-                <div className="mt-3 flex items-center gap-2">
-                  <p className="text-[11px] text-slate-400">
-                    新用户可领取免费 AI 额度
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setLoginOpen(true)}
-                  >
-                    登录
-                  </Button>
+                <div
+                  className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200"
+                  role="progressbar"
+                  aria-label="账号剩余额度"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent}
+                >
+                  <div
+                    className="h-full rounded-full bg-slate-500"
+                    style={{ width: `${allowance === null ? 0 : percent}%` }}
+                  />
                 </div>
               )}
             </section>

@@ -20,23 +20,17 @@ import { AI_THREAD_PAGE, type AiThreadSummary } from "@/lib/ai-threads";
 
 export function AiChatMenu({
   mode,
-  authStatus,
-  signedIn,
   pending,
   threads,
   activeId,
   onMode,
-  onLogin,
   onOpenThread,
 }: {
   mode: AiChatMode | null;
-  authStatus: "loading" | "ready";
-  signedIn: boolean;
   pending: boolean;
   threads: AiThreadSummary[];
   activeId: string | null;
   onMode: (mode: AiChatMode) => void;
-  onLogin: () => void;
   onOpenThread: (id: string) => void;
 }) {
   const [visibleCount, setVisibleCount] = useState(AI_THREAD_PAGE);
@@ -61,13 +55,6 @@ export function AiChatMenu({
           value={mode ?? ""}
           onValueChange={(value) => {
             if (value !== "byok" && value !== "platform") return;
-            if (value === "platform") {
-              if (authStatus === "loading") return;
-              if (!signedIn) {
-                onLogin();
-                return;
-              }
-            }
             onMode(value);
           }}
         >

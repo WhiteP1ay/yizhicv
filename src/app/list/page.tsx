@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { AccountMenu } from "@/components/layout/account-menu";
+import { AuthGate } from "@/components/layout/auth-gate";
 import { LoginDialog } from "@/components/layout/login-dialog";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -50,10 +51,10 @@ export default function ResumeListPage() {
   const blockOpen = useRef(false);
 
   const reload = useCallback(async () => {
-    const result = await loadResumeList(Boolean(user));
+    const result = await loadResumeList();
     setResumes(result.resumes);
     return result;
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     const release = () => {
@@ -66,12 +67,15 @@ export default function ResumeListPage() {
   }, []);
 
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready" || !user) {
+      setReady(false);
+      return;
+    }
     let cancelled = false;
     void (async () => {
       const result = await reload();
       if (cancelled) return;
-      if (user && !result.synced) {
+      if (!result.synced) {
         toast.error("账号暂时连不上，先显示这台浏览器里的简历");
       }
       setReady(true);
@@ -82,7 +86,7 @@ export default function ResumeListPage() {
   }, [reload, status, user]);
 
   const create = async () => {
-    const resume = await createResume(Boolean(user));
+    const resume = await createResume();
     router.push(`/app/${resume.metadata.id}`);
   };
 
@@ -95,7 +99,7 @@ export default function ResumeListPage() {
     });
     if (!ok) return;
     try {
-      await deleteResume(resume.id, Boolean(user));
+      await deleteResume(resume.id);
       await reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "这份简历删不掉");
@@ -112,7 +116,7 @@ export default function ResumeListPage() {
     setEditingId(null);
     if (!current || next === current.title) return;
     try {
-      await renameResume(id, next, Boolean(user));
+      await renameResume(id, next);
       await reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "名字没有改成");
@@ -131,8 +135,9 @@ export default function ResumeListPage() {
         <AccountMenu />
       </header>
 
-      <main className="flex flex-1 flex-col px-6 py-6">
-        {!ready || resumes.length === 0 ? (
+      <AuthGate>
+        <main className="flex flex-1 flex-col px-6 py-6">
+          {!ready || resumes.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-xl bg-white">
             {!ready ? (
               <p className="text-sm text-slate-400">正在读取简历…</p>
@@ -261,8 +266,9 @@ export default function ResumeListPage() {
               </div>
             ))}
           </div>
-        )}
-      </main>
+          )}
+        </main>
+      </AuthGate>
 
       <LoginDialog />
       <ConfirmDialog />

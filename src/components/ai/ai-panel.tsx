@@ -28,7 +28,6 @@ import {
   writeCurrentThreadId,
 } from "@/lib/ai-threads";
 import { useSettingsDialog } from "@/store/api-key-dialog";
-import { useLoginDialog } from "@/store/login-dialog";
 
 function modeLabel(mode: AiChatMode | null) {
   if (mode === "byok") return "BYOK";
@@ -38,7 +37,6 @@ function modeLabel(mode: AiChatMode | null) {
 
 export function AiPanel() {
   const { status, user } = useCurrentUser();
-  const setLoginOpen = useLoginDialog((state) => state.setOpen);
   const openSettings = useSettingsDialog((state) => state.openDialog);
   const [mode, setMode] = useState<AiChatMode | null>(null);
   const [ready, setReady] = useState(false);
@@ -61,7 +59,7 @@ export function AiPanel() {
   }, []);
 
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready" || !user) return;
     const ticket = epoch.current;
     let cancelled = false;
     const stale = () => cancelled || epoch.current !== ticket;
@@ -78,14 +76,6 @@ export function AiPanel() {
 
     const run = async () => {
       const nextMode = readAiMode();
-      if (!user) {
-        if (stale()) return;
-        loadLocal();
-        setMode(nextMode);
-        setReady(true);
-        return;
-      }
-
       const local = readStoredThreads();
       const summaries =
         local.length > 0
@@ -142,19 +132,15 @@ export function AiPanel() {
       title: thread.title,
       updatedAt: thread.updatedAt,
     };
-    if (user) {
-      setThreads((current) =>
-        [summary, ...current.filter((item) => item.id !== id)].slice(
-          0,
-          AI_THREAD_LIMIT,
-        ),
-      );
-      void saveRemoteThread(thread).then((ok) => {
-        if (!ok) upsertThread(thread);
-      });
-      return;
-    }
-    setThreads(upsertThread(thread));
+    setThreads((current) =>
+      [summary, ...current.filter((item) => item.id !== id)].slice(
+        0,
+        AI_THREAD_LIMIT,
+      ),
+    );
+    void saveRemoteThread(thread).then((ok) => {
+      if (!ok) upsertThread(thread);
+    });
   };
 
   const startNew = () => {
@@ -172,12 +158,6 @@ export function AiPanel() {
     if (cached) {
       epoch.current += 1;
       showThread(cached);
-      return;
-    }
-    if (!user) {
-      const thread = readThread(id);
-      if (!thread) return;
-      showThread(thread);
       return;
     }
     epoch.current += 1;
@@ -215,13 +195,10 @@ export function AiPanel() {
         </button>
         <AiChatMenu
           mode={mode}
-          authStatus={status}
-          signedIn={Boolean(user)}
           pending={pending}
           threads={threads}
           activeId={threadId}
           onMode={choose}
-          onLogin={() => setLoginOpen(true)}
           onOpenThread={openThread}
         />
       </div>
@@ -253,14 +230,7 @@ export function AiPanel() {
             type="button"
             className="w-full"
             data-testid="ai-direct"
-            onClick={() => {
-              if (status === "loading") return;
-              if (!user) {
-                setLoginOpen(true);
-                return;
-              }
-              choose("platform");
-            }}
+            onClick={() => choose("platform")}
           >
             账号额度
           </Button>

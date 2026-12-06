@@ -14,6 +14,7 @@ import { useLoginDialog } from "@/store/login-dialog";
 export function AccountMenu() {
   const { status, user } = useCurrentUser();
   const setLoginOpen = useLoginDialog((state) => state.setOpen);
+  const setBlocking = useLoginDialog((state) => state.setBlocking);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -53,7 +54,10 @@ export function AccountMenu() {
     return (
       <button
         type="button"
-        onClick={() => setLoginOpen(true)}
+        onClick={() => {
+          setBlocking(true);
+          setLoginOpen(true);
+        }}
         className="h-7 px-2 inline-flex items-center text-xs font-medium rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
       >
         登录

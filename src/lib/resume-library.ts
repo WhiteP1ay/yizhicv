@@ -92,12 +92,11 @@ export function removeLocalResume(id: string) {
   });
 }
 
-export async function loadResumeList(loggedIn: boolean): Promise<{
+export async function loadResumeList(): Promise<{
   resumes: ResumeSummary[];
   synced: boolean;
 }> {
   const local = await listLocalResumes();
-  if (!loggedIn) return { resumes: local, synced: false };
   try {
     const docs = await readSettled();
     if (docs.length > 0) await importRemoteResumes(docs);
@@ -113,9 +112,8 @@ export async function loadResumeList(loggedIn: boolean): Promise<{
   }
 }
 
-export async function openResume(id: string, loggedIn: boolean) {
+export async function openResume(id: string) {
   const local = await readLocalResume(id);
-  if (!loggedIn) return local;
   try {
     const remote = await readRemoteResume(id);
     if (!remote) {
@@ -138,27 +136,21 @@ export async function openResume(id: string, loggedIn: boolean) {
   }
 }
 
-export async function createResume(loggedIn: boolean) {
+export async function createResume() {
   const resume = blankResume();
   await upsertLocalResume(resume);
-  if (loggedIn) {
-    try {
-      await saveRemoteResume(resume);
-    } catch {
-      // 本地已写入，打开编辑器后会再同步
-    }
+  try {
+    await saveRemoteResume(resume);
+  } catch {
+    // 本地已写入，打开编辑器后会再同步
   }
   return resume;
 }
 
-export async function renameResume(
-  id: string,
-  title: string,
-  loggedIn: boolean,
-) {
+export async function renameResume(id: string, title: string) {
   const name = title.trim().slice(0, 80) || "未命名";
   let resume = await readLocalResume(id);
-  if (!resume && loggedIn) resume = await readRemoteResume(id);
+  if (!resume) resume = await readRemoteResume(id);
   if (!resume) return;
   const next: YizhiResume = {
     ...resume,
@@ -169,17 +161,16 @@ export async function renameResume(
     },
   };
   await upsertLocalResume(next);
-  if (loggedIn) await saveRemoteResume(next);
+  await saveRemoteResume(next);
 }
 
-export async function deleteResume(id: string, loggedIn: boolean) {
-  if (loggedIn) await deleteRemoteResume(id);
+export async function deleteResume(id: string) {
+  await deleteRemoteResume(id);
   await removeLocalResume(id);
 }
 
-export function schedulePersist(resume: YizhiResume, loggedIn: boolean) {
+export function schedulePersist(resume: YizhiResume) {
   void upsertLocalResume(resume);
-  if (!loggedIn) return;
   const id = resume.metadata.id;
   const pending = remoteTimers.get(id);
   if (pending) clearTimeout(pending);
@@ -192,10 +183,10 @@ export function schedulePersist(resume: YizhiResume, loggedIn: boolean) {
   );
 }
 
-export function flushPersist(resume: YizhiResume, loggedIn: boolean) {
+export function flushPersist(resume: YizhiResume) {
   void upsertLocalResume(resume);
   const pending = remoteTimers.get(resume.metadata.id);
   if (pending) clearTimeout(pending);
   remoteTimers.delete(resume.metadata.id);
-  if (loggedIn) void saveRemoteResume(resume).catch(() => {});
+  void saveRemoteResume(resume).catch(() => {});
 }

@@ -17,6 +17,7 @@ const phonePattern = /^1\d{10}$/;
 
 export function LoginDialog() {
   const open = useLoginDialog((state) => state.open);
+  const blocking = useLoginDialog((state) => state.blocking);
   const setOpen = useLoginDialog((state) => state.setOpen);
   const [phone, setPhone] = useState("");
   const [captcha, setCaptcha] = useState("");
@@ -97,6 +98,7 @@ export function LoginDialog() {
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (!next && blocking) return;
         setOpen(next);
         if (!next) reset();
       }}

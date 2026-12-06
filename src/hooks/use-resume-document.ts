@@ -16,16 +16,14 @@ export function useResumeDocument(resumeId: string) {
   const importResume = useResumeStore((state) => state.importResume);
   const [ready, setReady] = useState(false);
   const readyRef = useRef(false);
-  const userRef = useRef(user);
-  userRef.current = user;
 
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready" || !user) return;
     let cancelled = false;
     readyRef.current = false;
     setReady(false);
     void (async () => {
-      const resume = await openResume(resumeId, Boolean(userRef.current));
+      const resume = await openResume(resumeId);
       if (cancelled) return;
       if (!resume) {
         router.replace("/list");
@@ -38,14 +36,14 @@ export function useResumeDocument(resumeId: string) {
     return () => {
       cancelled = true;
     };
-  }, [importResume, resumeId, router, status]);
+  }, [importResume, resumeId, router, status, user]);
 
   useEffect(() => {
     return useResumeStore.subscribe((state, previous) => {
       if (!readyRef.current) return;
       if (state.resume === previous.resume) return;
       if (state.resume.metadata.id !== resumeId) return;
-      schedulePersist(state.resume, Boolean(userRef.current));
+      schedulePersist(state.resume);
     });
   }, [resumeId]);
 
@@ -54,16 +52,9 @@ export function useResumeDocument(resumeId: string) {
       if (!readyRef.current) return;
       const current = useResumeStore.getState().resume;
       if (current.metadata.id !== resumeId) return;
-      flushPersist(current, Boolean(userRef.current));
+      flushPersist(current);
     };
   }, [resumeId]);
-
-  useEffect(() => {
-    if (status !== "ready" || !user || !readyRef.current) return;
-    const current = useResumeStore.getState().resume;
-    if (current.metadata.id !== resumeId) return;
-    flushPersist(current, true);
-  }, [resumeId, status, user]);
 
   return ready;
 }

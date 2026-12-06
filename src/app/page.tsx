@@ -108,10 +108,10 @@ export default function HomePage() {
               <ShieldCheck className="w-4 h-4" />
             </div>
             <h3 className="text-sm font-semibold text-slate-900 mb-1">
-              登录同步与隐私脱敏
+              账号同步与隐私脱敏
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              未登录时简历留在这台浏览器，登录后同步到账号。支持导出
+              登录后简历与 AI 对话保存在账号，多设备可用。支持导出
               JSON，也能把敏感信息模糊掉。
             </p>
           </div>

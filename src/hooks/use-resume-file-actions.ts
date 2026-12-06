@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import type React from "react";
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { parseResumeDocument } from "@/lib/resume-document";
 import { createResume } from "@/lib/resume-library";
 import { confirmDialog } from "@/store/confirm-dialog";
@@ -30,18 +29,16 @@ export function useResumeFileActions(
 ) {
   const { onActionComplete } = options;
   const router = useRouter();
-  const { status, user } = useCurrentUser();
   const { resume, clearResume, importResume } = useResumeStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleNew = useCallback(() => {
     onActionComplete?.();
-    if (status !== "ready") return;
     void (async () => {
-      const next = await createResume(Boolean(user));
+      const next = await createResume();
       router.push(`/app/${next.metadata.id}`);
     })();
-  }, [onActionComplete, router, status, user]);
+  }, [onActionComplete, router]);
 
   const handleClear = useCallback(() => {
     onActionComplete?.();

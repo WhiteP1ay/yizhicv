@@ -22,7 +22,6 @@ import {
 import { readLocalByok } from "@/lib/ai-byok-local";
 import type { AiChatMode } from "@/lib/ai-mode";
 import type { AiChatTurn } from "@/lib/ai-threads";
-import { useLoginDialog } from "@/store/login-dialog";
 
 const REPLY_DELTA_MS = 16;
 
@@ -135,7 +134,6 @@ export function AiChat({
   onMessages: (next: AiChatTurn[]) => void;
   onPending: (pending: boolean) => void;
 }) {
-  const setLoginOpen = useLoginDialog((state) => state.setOpen);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<{ id: string; text: string } | null>(
@@ -212,9 +210,6 @@ export function AiChat({
       const payload: { message?: string } = await response
         .json()
         .catch(() => ({}));
-      if (response.status === 401) {
-        setLoginOpen(true);
-      }
       if (!response.ok) {
         setError(payload.message ?? "发送失败");
         return;

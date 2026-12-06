@@ -11,17 +11,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { fileNameFromImageUrl, isRemoteImageUrl } from "@/lib/image-url";
 import { useImageTray } from "@/store/image-tray";
-import { useLoginDialog } from "@/store/login-dialog";
 import { useResumeStore } from "@/store/resume";
 import { ConfigCard } from "./config-card";
 import { ImageLibraryDialog } from "./image-library-dialog";
 
 export const ImageInsertPanel: React.FC = () => {
-  const { status: authStatus, user } = useCurrentUser();
-  const setLoginOpen = useLoginDialog((state) => state.setOpen);
   const addToTray = useImageTray((state) => state.add);
   const setTrayOpen = useResumeStore((state) => state.setImageTrayOpen);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -29,12 +25,7 @@ export const ImageInsertPanel: React.FC = () => {
   const [link, setLink] = useState("");
 
   const openLibrary = () => {
-    if (user) {
-      setLibraryOpen(true);
-      return;
-    }
-    if (authStatus === "loading") return;
-    setLoginOpen(true);
+    setLibraryOpen(true);
   };
 
   const confirmLink = () => {
