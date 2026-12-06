@@ -37,7 +37,7 @@ export const DesignTokenPanel: React.FC = () => {
   const { design } = resume;
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 text-xs text-slate-700 select-none">
+    <div className="flex-1 overflow-y-auto scrollbar-gutter-stable px-4 py-4 space-y-4 text-xs text-slate-700 select-none">
       {/* 1. 文本区块 (淡灰底圆角，实时响应光标选区) */}
       <TextInspector />
 
@@ -71,7 +71,7 @@ export const DesignTokenPanel: React.FC = () => {
               <ToggleGroupItem
                 key={f.key}
                 value={f.key}
-                className="h-auto py-1.5 px-2 flex flex-col items-center justify-center rounded-md transition-all data-pressed:bg-white data-pressed:text-slate-900 data-pressed:shadow-xs data-pressed:font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-200/50 cursor-pointer"
+                className="h-auto py-1.5 px-2 flex flex-col items-center justify-center rounded-md border border-transparent font-medium shadow-none transition-colors data-pressed:bg-white data-pressed:text-slate-900 data-pressed:shadow-none text-slate-500 hover:text-slate-800 hover:bg-slate-200/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400/35"
               >
                 <span
                   className={`text-sm ${

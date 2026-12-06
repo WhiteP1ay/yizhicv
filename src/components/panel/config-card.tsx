@@ -45,7 +45,7 @@ export const ConfigCard: React.FC<ConfigCardProps> = ({
         "rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 transition-colors duration-200",
         dashed && "border-dashed border-slate-200 text-xs text-slate-500",
         active &&
-          "border-blue-200/80 bg-blue-50/40 shadow-xs ring-1 ring-blue-500/20",
+          "border-blue-200/80 bg-blue-50/40 shadow-xs ring-1 ring-inset ring-blue-500/25",
         className,
       )}
       {...props}

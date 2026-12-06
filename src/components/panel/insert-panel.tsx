@@ -10,7 +10,7 @@ export const InsertPanel: React.FC = () => {
   return (
     <div
       data-testid="insert-panel"
-      className="flex-1 overflow-y-auto px-4 py-4 space-y-4 text-xs text-slate-700 select-none"
+      className="flex-1 overflow-y-auto scrollbar-gutter-stable px-4 py-4 space-y-4 text-xs text-slate-700 select-none"
     >
       <ImageInsertPanel />
 

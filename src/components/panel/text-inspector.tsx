@@ -146,7 +146,7 @@ export const TextInspector: React.FC = () => {
       title="文本"
       icon={<Type className="size-3.5 text-blue-600" />}
       extra={
-        <span className="text-[10px] text-slate-400 font-mono">
+        <span className="inline-block min-w-[2.25rem] text-right text-[10px] text-slate-400 font-mono tabular-nums">
           {isH1 ? "H1" : isH2 ? "H2" : isH3 ? "H3" : "正文"}
         </span>
       }

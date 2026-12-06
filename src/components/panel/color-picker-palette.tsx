@@ -5,6 +5,7 @@ import type React from "react";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import { useResumeStore } from "@/store/resume";
 
 export interface ColorPreset {
@@ -49,6 +50,15 @@ function isBrightColor(hex: string): boolean {
   const g = (num >> 8) & 0xff;
   const b = num & 0xff;
   return 0.299 * r + 0.587 * g + 0.114 * b > 180;
+}
+
+/** 选中用等宽 border，不用 ring-offset / scale，避免右侧面板高度跳动 */
+function colorSwatchClass(selected: boolean, size: "sm" | "md") {
+  return cn(
+    "shrink-0 rounded-full box-border border-2 flex items-center justify-center cursor-pointer shadow-2xs transition-[border-color,background-color] duration-150 focus-visible:outline-none",
+    size === "sm" ? "size-5" : "size-6",
+    selected ? "border-blue-500" : "border-black/10 hover:border-slate-400/70",
+  );
 }
 
 export interface ColorPickerPaletteProps {
@@ -144,28 +154,36 @@ export const ColorPickerPalette: React.FC<ColorPickerPaletteProps> = ({
           <Palette className="size-3 text-slate-400" />
           <span>{label}</span>
         </span>
-        {onReset && hasCustomValue ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={onReset}
-            className="h-5 px-1.5 text-[10px] text-slate-400 hover:text-slate-700 gap-1 rounded cursor-pointer"
-            title="恢复默认颜色"
-          >
-            <RotateCcw className="size-2.5" />
-            <span>恢复默认</span>
-          </Button>
-        ) : (
-          <span className="text-[10px] text-slate-400 font-mono uppercase">
-            {value || defaultLabel}
-          </span>
-        )}
+        <div className="flex h-5 min-w-[5.25rem] shrink-0 items-center justify-end">
+          {onReset ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={onReset}
+              className={cn(
+                "h-5 px-1.5 text-[10px] text-slate-400 hover:text-slate-700 gap-1 rounded cursor-pointer",
+                !hasCustomValue &&
+                  "pointer-events-none opacity-0 aria-hidden",
+              )}
+              title="恢复默认颜色"
+              aria-hidden={!hasCustomValue}
+              tabIndex={hasCustomValue ? 0 : -1}
+            >
+              <RotateCcw className="size-2.5" />
+              <span>恢复默认</span>
+            </Button>
+          ) : (
+            <span className="text-[10px] text-slate-400 font-mono uppercase truncate text-right">
+              {value || defaultLabel}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* 2. 常用预设颜色色板 */}
-      <div className="flex items-center gap-1.5 flex-wrap bg-white p-1.5 rounded-lg border border-slate-200 shadow-2xs">
+      <div className="flex min-h-[3.25rem] items-center gap-1.5 flex-wrap bg-white p-1.5 rounded-lg border border-slate-200 shadow-2xs">
         {presets.map((c) => {
           const isSelected =
             Boolean(value) && value.toLowerCase() === c.value.toLowerCase();
@@ -176,11 +194,7 @@ export const ColorPickerPalette: React.FC<ColorPickerPaletteProps> = ({
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => onChange(c.value)}
               style={{ backgroundColor: c.value }}
-              className={`size-5 rounded-full relative transition-all flex items-center justify-center cursor-pointer shadow-2xs border ${
-                isSelected
-                  ? "ring-2 ring-blue-500 ring-offset-1 scale-110 border-transparent shadow-xs"
-                  : "border-black/10 hover:scale-105"
-              }`}
+              className={colorSwatchClass(isSelected, "sm")}
               title={`${c.name} (${c.value})`}
             >
               {isSelected && (
@@ -217,10 +231,10 @@ export const ColorPickerPalette: React.FC<ColorPickerPaletteProps> = ({
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => handleOpenSlotPicker(index)}
-                  className="size-6 rounded-full border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/50 hover:text-blue-600 text-slate-400 flex items-center justify-center transition-all cursor-pointer shadow-2xs group"
+                  className="size-6 shrink-0 rounded-full border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/50 hover:text-blue-600 text-slate-400 flex items-center justify-center transition-colors cursor-pointer shadow-2xs group"
                   title={`自定义颜色 ${index + 1}：点击打开拾色器`}
                 >
-                  <Plus className="size-3 stroke-[2.5] transition-transform group-hover:scale-110" />
+                  <Plus className="size-3 stroke-[2.5]" />
                 </button>
               );
             }
@@ -233,11 +247,7 @@ export const ColorPickerPalette: React.FC<ColorPickerPaletteProps> = ({
                   onClick={() => onChange(slotColor)}
                   onDoubleClick={() => handleOpenSlotPicker(index)}
                   style={{ backgroundColor: slotColor }}
-                  className={`size-6 rounded-full border transition-transform flex items-center justify-center cursor-pointer shadow-2xs ${
-                    isSelected
-                      ? "ring-2 ring-blue-500 ring-offset-1 scale-105 border-transparent"
-                      : "border-black/15 hover:scale-105"
-                  }`}
+                  className={colorSwatchClass(isSelected, "md")}
                   title={`自定义颜色 ${index + 1}：${slotColor} (单击应用 / 双击重选)`}
                 >
                   {isSelected && (

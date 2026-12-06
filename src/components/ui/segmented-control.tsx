@@ -60,7 +60,7 @@ export function SegmentedControl<T extends string>({
             title={option.title ?? option.label}
             onPointerDown={(event) => event.preventDefault()}
             className={cn(
-              "cursor-pointer rounded font-medium text-slate-600 transition-all hover:bg-slate-100 hover:text-slate-900 data-pressed:bg-slate-900 data-pressed:text-white data-pressed:shadow-2xs",
+              "cursor-pointer rounded border border-transparent font-medium text-slate-600 shadow-none transition-colors hover:bg-slate-100 hover:text-slate-900 data-pressed:bg-slate-900 data-pressed:text-white data-pressed:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400/35",
               itemSize[size],
               itemClassName,
             )}
