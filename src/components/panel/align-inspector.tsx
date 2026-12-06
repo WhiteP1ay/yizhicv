@@ -95,9 +95,6 @@ export const AlignInspector: React.FC = () => {
         options={ALIGN_OPTIONS}
         onValueChange={apply}
       />
-      <p className="text-[11px] leading-relaxed text-slate-500">
-        左右两格高度不一样时，这一格的内容可以贴上边、居中或贴下边。
-      </p>
       <SegmentedControl
         columns={3}
         value={verticalAlign}

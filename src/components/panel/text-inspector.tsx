@@ -49,12 +49,7 @@ export const TextInspector: React.FC = () => {
         dashed
         title="文本"
         icon={<Type className="size-3.5 text-blue-600" />}
-        className="space-y-1"
-      >
-        <p className="text-[11px] text-slate-400">
-          在画布中点击或选中任意文字，即可在此调整层级、色彩与字号
-        </p>
-      </ConfigCard>
+      />
     );
   }
 
