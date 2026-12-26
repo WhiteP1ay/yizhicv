@@ -232,9 +232,13 @@ export default function ResumeListPage() {
                       }
                     }}
                   >
+                    {resume.preview.customCss ? (
+                      <style>{`[data-preview-id="${resume.id}"] { ${resume.preview.customCss} }`}</style>
+                    ) : null}
                     <div
+                      data-preview-id={resume.id}
                       data-heading-style={resume.preview.headingStyle ?? "plain"}
-                      className={`cv-sheet pointer-events-none absolute top-0 left-0 h-[1123px] w-[794px] origin-top-left text-slate-800 ${
+                      className={`cv-sheet pointer-events-none absolute top-0 left-0 flex flex-col h-[1123px] w-[794px] origin-top-left text-slate-800 ${
                         resume.preview.fontFamily === "serif"
                           ? "font-serif"
                           : resume.preview.fontFamily === "mono"
@@ -359,9 +363,13 @@ export default function ResumeListPage() {
                     className="relative aspect-[210/297] w-full overflow-hidden rounded-md bg-white shadow-xs ring-1 ring-slate-200 transition duration-200 group-hover:-translate-y-1 group-hover:ring-slate-900/40 group-hover:shadow-md"
                     style={{ containerType: "inline-size" }}
                   >
+                    {sample.design.customCss ? (
+                      <style>{`[data-template-preview="${template.id}"] { ${sample.design.customCss} }`}</style>
+                    ) : null}
                     <div
+                      data-template-preview={template.id}
                       data-heading-style={template.headingStyle}
-                      className="cv-sheet pointer-events-none absolute top-0 left-0 h-[1123px] w-[794px] origin-top-left font-sans text-slate-800"
+                      className="cv-sheet pointer-events-none absolute top-0 left-0 flex flex-col h-[1123px] w-[794px] origin-top-left font-sans text-slate-800"
                       style={{
                         transform: "scale(calc(100cqw / 794px))",
                         padding: `${sample.design.pagePadding}mm`,

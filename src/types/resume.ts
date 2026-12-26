@@ -40,8 +40,11 @@ export const resumeLayoutSchema = z.object({
 export type ResumeLayout = z.infer<typeof resumeLayoutSchema>;
 
 export const rightPanelTabSchema = z.preprocess(
-  (value) => (value === "sections" ? "design" : value),
-  z.enum(["design", "insert", "json", "ai"]).default("design"),
+  (value) =>
+    value === "sections" || value === "design" || value === "insert"
+      ? "ai"
+      : value,
+  z.enum(["ai", "json"]).default("ai"),
 );
 export type RightPanelTab = z.infer<typeof rightPanelTabSchema>;
 
@@ -53,6 +56,8 @@ export const resumeSettingsSchema = z.object({
   isBlurMode: z.boolean().default(false),
   /** 右侧面板里的 AI 标签，默认显示 */
   showAiContent: z.boolean().default(true),
+  /** 画布右侧上下文检查器是否常驻显示「版面」标签 */
+  showLayoutInspector: z.boolean().default(true),
   isJsonEditorEnabled: z.boolean().default(false),
   /** 备选图片小窗是否打开 */
   imageTrayOpen: z.boolean().default(false),
@@ -99,10 +104,11 @@ export const yizhiResumeSchema = z.object({
   settings: resumeSettingsSchema.default({
     rightPanelWidth: 336,
     isRightPanelCollapsed: false,
-    rightPanelTab: "design",
+    rightPanelTab: "ai",
     previewScale: 0.88,
     isBlurMode: false,
     showAiContent: true,
+    showLayoutInspector: true,
     isJsonEditorEnabled: false,
     imageTrayOpen: false,
     imageTrayX: 24,
@@ -280,10 +286,11 @@ export const defaultResume: YizhiResume = {
   settings: {
     rightPanelWidth: 336,
     isRightPanelCollapsed: false,
-    rightPanelTab: "design",
+    rightPanelTab: "ai",
     previewScale: 0.88,
     isBlurMode: false,
     showAiContent: true,
+    showLayoutInspector: true,
     isJsonEditorEnabled: false,
     imageTrayOpen: false,
     imageTrayX: 24,

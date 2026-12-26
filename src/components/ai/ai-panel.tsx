@@ -1,6 +1,7 @@
 "use client";
 
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AiChat } from "@/components/ai/ai-chat";
@@ -28,7 +29,11 @@ import {
 } from "@/lib/shared/ai-threads";
 import { confirmDialog } from "@/store/confirm-dialog";
 
-export function AiPanel() {
+export function AiPanel({
+  trailingAction,
+}: {
+  trailingAction?: React.ReactNode;
+} = {}) {
   const { status, user } = useCurrentUser();
   const [threads, setThreads] = useState<AiThreadSummary[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -269,7 +274,8 @@ export function AiPanel() {
 
   return (
     <div data-testid="ai-panel" className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-slate-100 px-2">
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-slate-100 px-2.5">
+        <Sparkles className="size-3.5 shrink-0 text-slate-700" />
         {editingTitle ? (
           <input
             value={titleDraft}
@@ -339,6 +345,8 @@ export function AiPanel() {
           onOpenThread={openThread}
           onDeleteThread={(thread) => void removeThread(thread)}
         />
+
+        {trailingAction}
       </div>
 
       <AiChat

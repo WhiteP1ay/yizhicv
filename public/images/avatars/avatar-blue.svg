@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" fill="none">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="240" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EFF6FF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <linearGradient id="suit2" x1="120" y1="205" x2="120" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <linearGradient id="skin2" x1="120" y1="68" x2="120" y2="195" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE3CC"/>
+      <stop offset="100%" stop-color="#F3C7A6"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="320" fill="url(#bg2)"/>
+  <circle cx="120" cy="142" r="106" fill="#FFFFFF" fill-opacity="0.45"/>
+  <!-- Suit -->
+  <path d="M22 320C27 256 58 226 96 218H144C182 226 213 256 218 320H22Z" fill="url(#suit2)"/>
+  <!-- Crisp White Shirt -->
+  <path d="M92 216L120 278L148 216H92Z" fill="#FFFFFF"/>
+  <!-- Tie -->
+  <path d="M114 234H126L129 278L120 294L111 278L114 234Z" fill="#2563EB"/>
+  <path d="M112 222H128L124 236H116L112 222Z" fill="#1D4ED8"/>
+  <!-- Shirt Collar -->
+  <path d="M98 214L116 232L104 240L92 220L98 214Z" fill="#F8FAFC"/>
+  <path d="M142 214L124 232L136 240L148 220L142 214Z" fill="#F8FAFC"/>
+  <!-- Lapels -->
+  <path d="M92 218L76 242L96 258L118 282L92 218Z" fill="#1E40AF"/>
+  <path d="M148 218L164 242L144 258L122 282L148 218Z" fill="#1E40AF"/>
+  <!-- Neck -->
+  <path d="M102 184H138V220C138 228 130 234 120 234C110 234 102 228 102 220V184Z" fill="#EBBF9E"/>
+  <path d="M102 184H138V200C128 208 112 208 102 200V184Z" fill="#D8A783" fill-opacity="0.45"/>
+  <!-- Ears -->
+  <ellipse cx="68" cy="142" rx="8" ry="13" fill="#F3C7A6"/>
+  <ellipse cx="172" cy="142" rx="8" ry="13" fill="#F3C7A6"/>
+  <!-- Face -->
+  <path d="M71 114C71 84 91 66 120 66C149 66 169 84 169 114V144C169 175 148 198 120 198C92 198 71 175 71 144V114Z" fill="url(#skin2)"/>
+  <!-- Clean Side-part Hair -->
+  <path d="M64 122C63 76 88 48 126 48C160 48 179 74 176 122C171 100 160 88 140 84C118 80 96 86 80 98C71 105 67 114 64 122Z" fill="#0F172A"/>
+  <path d="M94 56C118 48 148 54 166 74C152 66 130 64 108 69C98 71 92 64 94 56Z" fill="#334155" fill-opacity="0.7"/>
+  <!-- Eyebrows -->
+  <path d="M87 121C93 117 103 117 109 120" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+  <path d="M131 120C137 117 147 117 153 121" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+  <!-- Eyes -->
+  <circle cx="98" cy="136" r="4.3" fill="#0F172A"/>
+  <circle cx="142" cy="136" r="4.3" fill="#0F172A"/>
+  <circle cx="99.4" cy="134.5" r="1.4" fill="#FFFFFF"/>
+  <circle cx="143.4" cy="134.5" r="1.4" fill="#FFFFFF"/>
+  <!-- Nose -->
+  <path d="M120 137V153C120 155 123 156 125 155" stroke="#D9A37E" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Smile -->
+  <path d="M106 168C112 176 128 176 134 168" stroke="#B97254" stroke-width="2.8" stroke-linecap="round"/>
+</svg>

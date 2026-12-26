@@ -8,6 +8,7 @@ import {
   type ResumeSummary,
   resumePreviewHtml,
 } from "@/lib/shared/resume-document";
+import { sanitizeCustomCss } from "@/lib/shared/sanitize-html";
 import type { YizhiResume } from "@/types/resume";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -42,6 +43,7 @@ function summaryOf(row: {
           themeColor: resume.design.themeColor,
           headingStyle: resume.design.headingStyle ?? "plain",
           sectionGap: resume.design.sectionGap,
+          customCss: sanitizeCustomCss(resume.design.customCss ?? ""),
           blur: Boolean(resume.settings?.isBlurMode),
         }
       : {
@@ -53,6 +55,7 @@ function summaryOf(row: {
           themeColor: "#0f172a",
           headingStyle: "plain" as const,
           sectionGap: 16,
+          customCss: "",
           blur: false,
         },
     createdAt: row.createdAt.toISOString(),

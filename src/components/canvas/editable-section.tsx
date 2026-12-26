@@ -17,12 +17,15 @@ import { CanvasBubbleMenu } from "@/components/editor/bubble-menu";
 import { BlurMark } from "@/components/editor/extensions/blur-mark";
 import { ResumeTableCell } from "@/components/editor/extensions/cell-vertical-align";
 import { CustomDivider } from "@/components/editor/extensions/custom-divider";
+import { ResumeIcon } from "@/components/editor/extensions/resume-icon";
 import {
   ResumeBlockImage,
   ResumeInlineImage,
 } from "@/components/editor/extensions/resume-image";
 import { ResumeTable } from "@/components/editor/extensions/side-layout";
 import { SkillBar } from "@/components/editor/extensions/skill-bar";
+import { StyledBox } from "@/components/editor/extensions/styled-box";
+import { StyledSpan } from "@/components/editor/extensions/styled-span";
 import { TextAlign } from "@/components/editor/extensions/text-align";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,6 +99,9 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
       }),
       CustomDivider,
       SkillBar,
+      ResumeIcon,
+      StyledBox,
+      StyledSpan,
       ResumeTable,
       TextAlign,
       TableRow,
@@ -159,7 +165,11 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
       setActiveSectionId(section.id);
       setActiveEditor(editor, section.id);
     },
-    onSelectionUpdate: () => {
+    onSelectionUpdate: ({ editor: currentEditor }) => {
+      if (currentEditor.isFocused) {
+        setActiveSectionId(section.id);
+        setActiveEditor(currentEditor, section.id);
+      }
       notifySelectionUpdate();
     },
     onUpdate: ({ editor }) => {
@@ -220,9 +230,9 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
       onPointerDown={() => {
         if (activeSectionId !== section.id) {
           setActiveSectionId(section.id);
-          if (editor) {
-            setActiveEditor(editor, section.id);
-          }
+        }
+        if (editor) {
+          setActiveEditor(editor, section.id);
         }
       }}
       className={`cv-section-container cv-section-surface relative group rounded transition-[box-shadow,background-color] duration-150 ${

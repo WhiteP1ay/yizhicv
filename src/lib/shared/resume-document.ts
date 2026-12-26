@@ -26,6 +26,7 @@ export type ResumePreview = {
   themeColor: string;
   headingStyle: HeadingStyle;
   sectionGap: number;
+  customCss: string;
   blur: boolean;
 };
 
@@ -60,7 +61,8 @@ export function resumePreviewHtml(resume: YizhiResume) {
   if (resume.layout.sidebarWidth <= 0) {
     return `<div class="flex flex-col" style="gap:var(--cv-gap)">${main}${sidebar}</div>`;
   }
-  const { dividerWidth, dividerColor, dividerStyle } = resume.layout;
+  const { dividerWidth, dividerColor, dividerStyle, dividerLength } =
+    resume.layout;
   const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(dividerColor)
     ? dividerColor
     : "#e2e8f0";
@@ -68,7 +70,8 @@ export function resumePreviewHtml(resume: YizhiResume) {
     dividerWidth > 0
       ? `;border-left:${dividerWidth}px ${dividerStyle === "dashed" ? "dashed" : "solid"} ${safeColor}`
       : "";
-  return `<div class="flex w-full"><aside style="width:${resume.layout.sidebarWidth}px;padding-right:16px">${sidebar}</aside><div class="min-w-0 flex-1" style="padding-left:16px${dividerBorder}">${main}</div></div>`;
+  const fullClass = dividerLength === "full" ? " flex-1" : "";
+  return `<div class="flex w-full${fullClass}"><aside class="cv-slot-sidebar flex flex-col shrink-0" style="width:${resume.layout.sidebarWidth}px;padding-right:16px;gap:var(--cv-gap)">${sidebar}</aside><div class="cv-slot-main min-w-0 flex-1 flex flex-col" style="padding-left:16px;gap:var(--cv-gap)${dividerBorder}">${main}</div></div>`;
 }
 
 export function summarizeResume(resume: YizhiResume): ResumeSummary {
@@ -84,6 +87,7 @@ export function summarizeResume(resume: YizhiResume): ResumeSummary {
       themeColor: resume.design.themeColor,
       headingStyle: resume.design.headingStyle ?? "plain",
       sectionGap: resume.design.sectionGap,
+      customCss: sanitizeCustomCss(resume.design.customCss ?? ""),
       blur: resume.settings.isBlurMode,
     },
     createdAt: resume.metadata.createdAt,

@@ -36,6 +36,14 @@ const ALLOWED_TAGS = [
   "td",
   "colgroup",
   "col",
+  "svg",
+  "path",
+  "circle",
+  "rect",
+  "line",
+  "polyline",
+  "polygon",
+  "ellipse",
 ];
 
 const ALLOWED_ATTRIBUTES: sanitizeHtml.IOptions["allowedAttributes"] = {
@@ -46,6 +54,35 @@ const ALLOWED_ATTRIBUTES: sanitizeHtml.IOptions["allowedAttributes"] = {
   th: ["colspan", "rowspan", "colwidth"],
   td: ["colspan", "rowspan", "colwidth"],
   col: ["span", "width"],
+  svg: [
+    "xmlns",
+    "width",
+    "height",
+    "viewBox",
+    "fill",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "aria-hidden",
+  ],
+  path: ["d", "fill", "stroke", "stroke-width"],
+  circle: ["cx", "cy", "r", "fill", "stroke", "stroke-width"],
+  rect: [
+    "x",
+    "y",
+    "width",
+    "height",
+    "rx",
+    "ry",
+    "fill",
+    "stroke",
+    "stroke-width",
+  ],
+  line: ["x1", "y1", "x2", "y2", "stroke", "stroke-width"],
+  polyline: ["points", "fill", "stroke", "stroke-width"],
+  polygon: ["points", "fill", "stroke", "stroke-width"],
+  ellipse: ["cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width"],
 };
 
 const MAX_CUSTOM_CSS_CHARS = 8_000;
@@ -58,6 +95,9 @@ export function sanitizeResumeHtml(html: string): string {
   return sanitizeHtml(html, {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: ALLOWED_ATTRIBUTES,
+    parser: {
+      lowerCaseAttributeNames: false,
+    },
     allowedSchemes: ["http", "https", "mailto"],
     allowedSchemesByTag: {
       img: ["http", "https", "data"],

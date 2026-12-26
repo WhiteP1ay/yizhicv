@@ -24,6 +24,8 @@ interface ResumeState {
   setActiveSectionId: (id: string | null) => void;
   toggleBlurMode: () => void;
   setShowAiContent: (show: boolean) => void;
+  setShowLayoutInspector: (show: boolean) => void;
+  toggleLayoutInspector: () => void;
   toggleJsonEditor: () => void;
   setJsonEditorEnabled: (enabled: boolean) => void;
   setIsPaddingHighlight: (highlight: boolean) => void;
@@ -83,7 +85,7 @@ export const useResumeStore = create<ResumeState>()(
   temporal(
     (set) => ({
       resume: defaultResume,
-      activeSectionId: defaultResume.sections[0]?.id || null,
+      activeSectionId: null,
       isPaddingHighlight: false,
 
       setActiveSectionId: (id) => set({ activeSectionId: id }),
@@ -107,6 +109,26 @@ export const useResumeStore = create<ResumeState>()(
             settings: {
               ...state.resume.settings,
               showAiContent,
+            },
+          },
+        })),
+      setShowLayoutInspector: (showLayoutInspector) =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            settings: {
+              ...state.resume.settings,
+              showLayoutInspector,
+            },
+          },
+        })),
+      toggleLayoutInspector: () =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            settings: {
+              ...state.resume.settings,
+              showLayoutInspector: !state.resume.settings.showLayoutInspector,
             },
           },
         })),
@@ -667,7 +689,7 @@ export const useResumeStore = create<ResumeState>()(
       resetResume: () =>
         set({
           resume: defaultResume,
-          activeSectionId: defaultResume.sections[0]?.id || null,
+          activeSectionId: null,
         }),
 
       clearResume: () =>
@@ -675,20 +697,20 @@ export const useResumeStore = create<ResumeState>()(
           const resume = clearedResume(state.resume);
           return {
             resume,
-            activeSectionId: resume.sections[0]?.id || null,
+            activeSectionId: null,
           };
         }),
 
       importResume: (newResume) =>
         set({
           resume: newResume,
-          activeSectionId: newResume.sections[0]?.id || null,
+          activeSectionId: null,
         }),
 
       createNewResume: () =>
         set({
           resume: blankResume(),
-          activeSectionId: defaultResume.sections[0]?.id || null,
+          activeSectionId: null,
         }),
     }),
     {
@@ -702,6 +724,7 @@ export const useResumeStore = create<ResumeState>()(
           const {
             configCards: _configCards,
             rightPanelTab: _rightPanelTab,
+            showLayoutInspector: _showLayoutInspector,
             imageTrayOpen: _imageTrayOpen,
             imageTrayX: _imageTrayX,
             imageTrayY: _imageTrayY,

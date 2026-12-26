@@ -78,6 +78,19 @@
 :is(#cv-print-target, .cv-sheet) img.cv-image-block {
   display: block;
   clear: both;
+  margin: 0.5rem auto;
+}
+
+:is(#cv-print-target, .cv-sheet) img.cv-image-block[data-alignment="left"] {
+  margin: 0.5rem auto 0.5rem 0;
+}
+
+:is(#cv-print-target, .cv-sheet) img.cv-image-block[data-alignment="center"] {
+  margin: 0.5rem auto;
+}
+
+:is(#cv-print-target, .cv-sheet) img.cv-image-block[data-alignment="right"] {
+  margin: 0.5rem 0 0.5rem auto;
 }
 
 :is(#cv-print-target, .cv-sheet) img.cv-image-inline {

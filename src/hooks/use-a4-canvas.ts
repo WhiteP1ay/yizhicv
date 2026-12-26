@@ -11,6 +11,7 @@ import type React from "react";
 import { useCallback, useMemo } from "react";
 import { useResumeTitle } from "@/hooks/use-resume-title";
 import { useSidebarResize } from "@/hooks/use-sidebar-resize";
+import { useActiveEditorStore } from "@/store/active-editor";
 import { useResumeStore } from "@/store/resume";
 import type { ResumeSection } from "@/types/resume";
 
@@ -19,12 +20,13 @@ export function useA4Canvas() {
     resume,
     isPaddingHighlight,
     setSidebarWidth,
-    setRightPanelTab,
-    setIsRightPanelCollapsed,
-    setConfigCardOpen,
+    setActiveSectionId,
     addDefaultSection,
     reorderSections,
   } = useResumeStore();
+  const setFocusedTarget = useActiveEditorStore(
+    (state) => state.setFocusedTarget,
+  );
   const { isBlurMode, previewScale } = resume.settings;
 
   const {
@@ -38,14 +40,9 @@ export function useA4Canvas() {
   } = useResumeTitle();
 
   const handleFocusColumnDivider = useCallback(() => {
-    setIsRightPanelCollapsed(false);
-    setRightPanelTab("design");
-    setConfigCardOpen("layout", true);
-    window.requestAnimationFrame(() => {
-      const target = document.getElementById("column-divider-inspector");
-      target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
-  }, [setConfigCardOpen, setIsRightPanelCollapsed, setRightPanelTab]);
+    setActiveSectionId(null);
+    setFocusedTarget("columnDivider");
+  }, [setActiveSectionId, setFocusedTarget]);
 
   const { isResizing, handlePointerDownResize } = useSidebarResize({
     onClick: handleFocusColumnDivider,

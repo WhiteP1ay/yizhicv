@@ -15,15 +15,14 @@
 
 :is(#cv-print-target, .cv-sheet) h2,
 :is(#cv-print-target, .cv-sheet) .cv-inline-editor h2 {
-  font-size: 1.25em;
+  font-size: 1.2em;
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.01em;
-  margin-top: 0.45em;
+  margin-top: 0.4em;
   margin-bottom: 0.3em;
-  border: none !important;
-  border-bottom: none !important;
-  padding-bottom: 0 !important;
+  border: none;
+  padding-bottom: 0;
 }
 
 :is(#cv-print-target, .cv-sheet) h3,
@@ -63,7 +62,33 @@
 :is(#cv-print-target, .cv-sheet) .cv-inline-editor p {
   font-size: 1em;
   margin-top: 0;
-  margin-bottom: 0.35em;
+  margin-bottom: 0.3em;
+}
+
+:is(#cv-print-target, .cv-sheet) ul,
+:is(#cv-print-target, .cv-sheet) .cv-inline-editor ul {
+  list-style-type: disc;
+  padding-left: 1.3em;
+  margin-top: 0.15em;
+  margin-bottom: 0.45em;
+}
+
+:is(#cv-print-target, .cv-sheet) ol,
+:is(#cv-print-target, .cv-sheet) .cv-inline-editor ol {
+  list-style-type: decimal;
+  padding-left: 1.4em;
+  margin-top: 0.15em;
+  margin-bottom: 0.45em;
+}
+
+:is(#cv-print-target, .cv-sheet) li,
+:is(#cv-print-target, .cv-sheet) .cv-inline-editor li {
+  margin-bottom: 0.2em;
+}
+
+:is(#cv-print-target, .cv-sheet) li > p,
+:is(#cv-print-target, .cv-sheet) .cv-inline-editor li > p {
+  margin-bottom: 0.1em;
 }
 
 /* 行高变量穿透与强制继承：击碎 prose 默认行高与硬编码 leading */
@@ -90,7 +115,10 @@
 }
 
 /* 着色/字号会把文字包进 span：勿给 span 强行套正文行高，否则标题 h* 会被撑高导致抖动 */
-:is(#cv-print-target, .cv-sheet) .cv-inline-editor :is(h1, h2, h3) :is(span, strong, em),
+:is(#cv-print-target, .cv-sheet)
+  .cv-inline-editor
+  :is(h1, h2, h3)
+  :is(span, strong, em),
 :is(#cv-print-target, .cv-sheet) .prose :is(h1, h2, h3) :is(span, strong, em) {
   line-height: inherit !important;
   font-size: inherit !important;
@@ -98,8 +126,14 @@
   letter-spacing: inherit !important;
 }
 
-:is(#cv-print-target, .cv-sheet) .cv-inline-editor :is(h1, h2, h3) span[style*="font-size"],
-:is(#cv-print-target, .cv-sheet) .prose :is(h1, h2, h3) span[style*="font-size"] {
+:is(#cv-print-target, .cv-sheet)
+  .cv-inline-editor
+  :is(h1, h2, h3)
+  span[style*="font-size"],
+:is(#cv-print-target, .cv-sheet)
+  .prose
+  :is(h1, h2, h3)
+  span[style*="font-size"] {
   line-height: var(--cv-line-height, 1.45) !important;
   font-weight: inherit !important;
   letter-spacing: inherit !important;

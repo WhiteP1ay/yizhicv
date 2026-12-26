@@ -9,6 +9,7 @@ import { ImageTray } from "@/components/canvas/image-tray";
 import { AppTopBar } from "@/components/layout/app-top-bar";
 import { AuthGate } from "@/components/layout/auth-gate";
 import { LoginDialog } from "@/components/layout/login-dialog";
+import { ContextInspector } from "@/components/panel/context-inspector";
 import { RightPanel } from "@/components/panel/right-panel";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Loading } from "@/components/ui/loading";
@@ -35,8 +36,9 @@ export function ResumeEditor({ resumeId }: { resumeId: string }) {
   const handleWorkspacePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
     if (!target) return;
-    if (target.closest(".cv-section-container")) return;
     if (
+      target.closest(".cv-section-container") ||
+      target.closest("[data-context-inspector]") ||
       target.closest("button") ||
       target.closest("input") ||
       target.closest(".canvas-top-bar") ||
@@ -66,9 +68,12 @@ export function ResumeEditor({ resumeId }: { resumeId: string }) {
               <main
                 data-testid="canvas-workspace"
                 onPointerDown={handleWorkspacePointerDown}
-                className="flex-1 overflow-auto flex justify-center items-start p-6 md:p-12 relative"
+                className="flex-1 overflow-auto flex items-start p-6 md:p-10 relative"
               >
-                <A4PaperCanvas />
+                <div className="cv-canvas-stage mx-auto flex items-start gap-5">
+                  <A4PaperCanvas />
+                  <ContextInspector />
+                </div>
               </main>
               <RightPanel />
             </>

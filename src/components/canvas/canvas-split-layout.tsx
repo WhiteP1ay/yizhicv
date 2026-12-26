@@ -73,7 +73,7 @@ export const CanvasSplitLayout: React.FC<CanvasSplitLayoutProps> = ({
       />
 
       {/* 3. 主栏槽位 */}
-      <main className="flex-1 flex flex-col gap-[var(--cv-gap)] pl-4 min-w-0">
+      <main className="cv-slot-main flex-1 flex flex-col gap-[var(--cv-gap)] pl-4 min-w-0">
         <SortableContext
           items={mainSections.map((s) => s.id)}
           strategy={verticalListSortingStrategy}

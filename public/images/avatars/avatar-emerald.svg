@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" fill="none">
+  <defs>
+    <linearGradient id="bg4" x1="0" y1="0" x2="240" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0FDFA"/>
+      <stop offset="100%" stop-color="#CCFBF1"/>
+    </linearGradient>
+    <linearGradient id="suit4" x1="120" y1="210" x2="120" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#115E59"/>
+      <stop offset="100%" stop-color="#134E4A"/>
+    </linearGradient>
+    <linearGradient id="skin4" x1="120" y1="70" x2="120" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE7D6"/>
+      <stop offset="100%" stop-color="#F5CCB0"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="320" fill="url(#bg4)"/>
+  <circle cx="120" cy="140" r="106" fill="#FFFFFF" fill-opacity="0.5"/>
+  <!-- Bob Hair Back -->
+  <path d="M60 118C60 68 86 48 120 48C154 48 180 68 180 118V178C180 198 166 208 150 208H90C74 208 60 198 60 178V118Z" fill="#1E293B"/>
+  <!-- Emerald Tailored Top -->
+  <path d="M28 320C34 260 62 232 96 224H144C178 232 206 260 212 320H28Z" fill="url(#suit4)"/>
+  <!-- Warm Off-white Knit Collar -->
+  <path d="M94 222C102 246 138 246 146 222H94Z" fill="#FFFFFF"/>
+  <!-- Neck -->
+  <path d="M105 186H135V222C135 230 128 236 120 236C112 236 105 230 105 222V186Z" fill="#EFC3A5"/>
+  <!-- Face -->
+  <path d="M75 118C75 88 94 70 120 70C146 70 165 88 165 118V144C165 174 146 196 120 196C94 196 75 174 75 144V118Z" fill="url(#skin4)"/>
+  <!-- Stylish Bangs -->
+  <path d="M68 120C70 78 92 56 120 56C148 56 170 78 172 120C162 96 144 86 120 86C96 86 78 96 68 120Z" fill="#1E293B"/>
+  <path d="M88 86C96 76 112 72 132 76" stroke="#334155" stroke-width="5" stroke-linecap="round" stroke-opacity="0.5"/>
+  <!-- Eyebrows -->
+  <path d="M89 124C95 120 103 120 109 122" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M131 122C137 120 145 120 151 124" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Eyes -->
+  <circle cx="99" cy="138" r="4.1" fill="#0F172A"/>
+  <circle cx="141" cy="138" r="4.1" fill="#0F172A"/>
+  <circle cx="100.2" cy="136.6" r="1.4" fill="#FFFFFF"/>
+  <circle cx="142.2" cy="136.6" r="1.4" fill="#FFFFFF"/>
+  <!-- Subtle Blush -->
+  <ellipse cx="87" cy="152" rx="8.5" ry="4.5" fill="#FDA4AF" fill-opacity="0.24"/>
+  <ellipse cx="153" cy="152" rx="8.5" ry="4.5" fill="#FDA4AF" fill-opacity="0.24"/>
+  <!-- Nose -->
+  <path d="M120 139V152C120 154 122 155 124 154" stroke="#DDA888" stroke-width="2" stroke-linecap="round"/>
+  <!-- Smile -->
+  <path d="M108 168C113 174 127 174 132 168" stroke="#C76D66" stroke-width="2.6" stroke-linecap="round"/>
+</svg>

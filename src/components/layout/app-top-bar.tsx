@@ -14,6 +14,7 @@ import {
   Redo2,
   Save,
   Settings,
+  Sliders,
   Sparkles,
   Terminal,
   Trash2,
@@ -25,6 +26,7 @@ import type React from "react";
 import { useEffect, useState } from "react";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { BrandLogo } from "@/components/layout/brand-logo";
+import { InsertMenu } from "@/components/layout/insert-menu";
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -63,11 +65,17 @@ export const AppTopBar: React.FC = () => {
     toggleJsonEditor,
     toggleBlurMode,
     setShowAiContent,
+    setShowLayoutInspector,
     setImageTrayOpen,
     resume,
   } = useResumeStore();
-  const { isJsonEditorEnabled, isBlurMode, showAiContent, imageTrayOpen } =
-    resume.settings;
+  const {
+    isJsonEditorEnabled,
+    isBlurMode,
+    showAiContent,
+    showLayoutInspector,
+    imageTrayOpen,
+  } = resume.settings;
 
   const {
     fileInputRef,
@@ -149,9 +157,7 @@ export const AppTopBar: React.FC = () => {
                 data-testid="resume-save"
               >
                 <Save className="size-3.5 text-slate-500" />
-                <span>
-                  {saving ? "保存中…" : dirty ? "保存…" : "已保存"}
-                </span>
+                <span>{saving ? "保存中…" : dirty ? "保存…" : "已保存"}</span>
                 <MenubarShortcut className="tracking-normal">
                   {saveShortcut}
                 </MenubarShortcut>
@@ -230,6 +236,9 @@ export const AppTopBar: React.FC = () => {
             </MenubarContent>
           </MenubarMenu>
 
+          {/* 插入菜单 */}
+          <InsertMenu />
+
           {/* 显示菜单 */}
           <MenubarMenu>
             <MenubarTrigger className="h-7 px-2.5 text-xs font-medium rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 data-[state=open]:bg-slate-200 data-[state=open]:text-slate-900 cursor-pointer">
@@ -237,12 +246,13 @@ export const AppTopBar: React.FC = () => {
             </MenubarTrigger>
             <MenubarContent className="min-w-48 text-xs">
               <MenubarCheckboxItem
-                checked={isBlurMode}
-                onCheckedChange={toggleBlurMode}
+                checked={showLayoutInspector !== false}
+                onCheckedChange={(checked) => setShowLayoutInspector(checked)}
                 className="text-xs cursor-pointer"
+                data-testid="show-layout-inspector"
               >
-                <EyeOff className="size-3.5 text-slate-500 mr-1" />
-                <span>隐藏敏感内容</span>
+                <Sliders className="size-3.5 text-slate-500 mr-1" />
+                <span>版面</span>
               </MenubarCheckboxItem>
               <MenubarCheckboxItem
                 checked={showAiContent !== false}
@@ -260,6 +270,15 @@ export const AppTopBar: React.FC = () => {
               >
                 <Images className="size-3.5 text-slate-500 mr-1" />
                 <span>图片备选</span>
+              </MenubarCheckboxItem>
+              <MenubarSeparator />
+              <MenubarCheckboxItem
+                checked={isBlurMode}
+                onCheckedChange={toggleBlurMode}
+                className="text-xs cursor-pointer"
+              >
+                <EyeOff className="size-3.5 text-slate-500 mr-1" />
+                <span>隐藏敏感内容</span>
               </MenubarCheckboxItem>
               <MenubarSub>
                 <MenubarSubTrigger className="text-xs cursor-pointer">
@@ -291,7 +310,9 @@ export const AppTopBar: React.FC = () => {
         <span
           aria-live="polite"
           className={`mr-1 inline-flex items-center gap-1 text-[11px] text-slate-400 transition-opacity duration-300 ${
-            saveHint === "idle" ? "opacity-0 pointer-events-none" : "opacity-100"
+            saveHint === "idle"
+              ? "opacity-0 pointer-events-none"
+              : "opacity-100"
           }`}
         >
           {saveHint === "saving" ? (

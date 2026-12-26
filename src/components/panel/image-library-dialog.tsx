@@ -12,8 +12,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loading } from "@/components/ui/loading";
-import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/shared/image-upload";
 import { releaseStoredImage } from "@/lib/client/release-stored-image";
+import {
+  isImageUploadType,
+  MAX_IMAGE_UPLOAD_BYTES,
+} from "@/lib/shared/image-upload";
 import { useImageTray } from "@/store/image-tray";
 import { useResumeStore } from "@/store/resume";
 
@@ -24,10 +27,20 @@ type LibraryImage = {
   byteSize: number;
 };
 
+export type SelectedLibraryImage = {
+  src: string;
+  name: string;
+  stored: boolean;
+};
+
 export const ImageLibraryDialog: React.FC<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}> = ({ open, onOpenChange }) => {
+  /** 传入后进入单选替换/选择模式：点击确认直接回调所选图片，不再加入备选窗 */
+  onSelect?: (image: SelectedLibraryImage) => void;
+  title?: string;
+}> = ({ open, onOpenChange, onSelect, title }) => {
+  const isSingleSelect = Boolean(onSelect);
   const addToTray = useImageTray((state) => state.add);
   const removeFromTray = useImageTray((state) => state.removeSrc);
   const renameInTray = useImageTray((state) => state.rename);
@@ -90,6 +103,10 @@ export const ImageLibraryDialog: React.FC<{
   };
 
   const toggleSelected = (id: string) => {
+    if (isSingleSelect) {
+      setSelected((current) => (current.includes(id) ? [] : [id]));
+      return;
+    }
     setSelected((current) =>
       current.includes(id)
         ? current.filter((item) => item !== id)
@@ -229,6 +246,18 @@ export const ImageLibraryDialog: React.FC<{
 
   const confirmSelection = () => {
     if (selectedImages.length === 0) return;
+    if (onSelect) {
+      const picked = selectedImages[0];
+      onSelect({
+        src: picked.publicUrl,
+        name: picked.name,
+        stored: true,
+      });
+      setSelected([]);
+      setPreview(null);
+      onOpenChange(false);
+      return;
+    }
     placeInTray(selectedImages);
     onOpenChange(false);
   };
@@ -238,13 +267,17 @@ export const ImageLibraryDialog: React.FC<{
       <Dialog
         open={open}
         onOpenChange={(next) => {
-          if (!next) uploadGeneration.current += 1;
+          if (!next) {
+            uploadGeneration.current += 1;
+            setSelected([]);
+            setPreview(null);
+          }
           onOpenChange(next);
         }}
       >
         <DialogContent className="flex h-[min(820px,88vh)] w-[min(1080px,calc(100%-2rem))] max-w-none flex-col gap-3 p-5 sm:max-w-none">
           <DialogHeader className="sr-only">
-            <DialogTitle>图片库</DialogTitle>
+            <DialogTitle>{title ?? "图片库"}</DialogTitle>
           </DialogHeader>
           <div className="flex items-center gap-3">
             <input
@@ -292,13 +325,33 @@ export const ImageLibraryDialog: React.FC<{
 
           {preview ? (
             <div className="flex min-h-0 flex-1 flex-col gap-2">
-              <button
-                type="button"
-                className="self-start text-[11px] text-slate-400 hover:text-slate-600"
-                onClick={() => setPreview(null)}
-              >
-                返回图片库
-              </button>
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
+                  onClick={() => setPreview(null)}
+                >
+                  返回图片库
+                </button>
+                {onSelect ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      onSelect({
+                        src: preview.publicUrl,
+                        name: preview.name,
+                        stored: true,
+                      });
+                      setSelected([]);
+                      setPreview(null);
+                      onOpenChange(false);
+                    }}
+                  >
+                    使用此图片
+                  </Button>
+                ) : null}
+              </div>
               {/* biome-ignore lint/performance/noImgElement: user-owned remote preview */}
               <img
                 src={preview.publicUrl}
@@ -395,7 +448,7 @@ export const ImageLibraryDialog: React.FC<{
               disabled={selectedImages.length === 0}
               onClick={confirmSelection}
             >
-              确认
+              {isSingleSelect ? "确认替换" : "确认"}
             </Button>
           </div>
         </DialogContent>

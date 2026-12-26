@@ -3,6 +3,7 @@
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import { useActiveEditorStore } from "@/store/active-editor";
 
 const MIN_IMAGE_WIDTH = 32;
 
@@ -30,7 +31,9 @@ export const ImageNodeView: React.FC<NodeViewProps> = ({
   const liveWidthRef = useRef<number | null>(null);
   const startRef = useRef({ x: 0, width: 0, scale: 1 });
   const [liveWidth, setLiveWidth] = useState<number | null>(null);
-  const [focused, setFocused] = useState(editor.isFocused);
+  const isEditorActive = useActiveEditorStore(
+    (state) => state.editor === editor && state.focusedTarget === "editor",
+  );
 
   const isBlock = node.type.name === "image";
   const alignment =
@@ -40,23 +43,13 @@ export const ImageNodeView: React.FC<NodeViewProps> = ({
   const explicitWidth = widthStyleOf(node.attrs.width, liveWidth);
 
   useEffect(() => {
-    const syncFocus = () => setFocused(editor.isFocused);
-    editor.on("focus", syncFocus);
-    editor.on("blur", syncFocus);
-    return () => {
-      editor.off("focus", syncFocus);
-      editor.off("blur", syncFocus);
-    };
-  }, [editor]);
-
-  useEffect(() => {
     if (draggingRef.current) return;
     if (node.attrs.width == null && liveWidthRef.current == null) return;
     setLiveWidth(null);
     liveWidthRef.current = null;
   }, [node.attrs.width]);
 
-  const showHandle = (selected && focused) || liveWidth != null;
+  const showHandle = (selected && isEditorActive) || liveWidth != null;
 
   const commit = () => {
     if (!draggingRef.current) return;

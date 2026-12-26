@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" fill="none">
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="240" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#E0E7FF"/>
+    </linearGradient>
+    <linearGradient id="suit3" x1="120" y1="210" x2="120" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="skin3" x1="120" y1="70" x2="120" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE6D4"/>
+      <stop offset="100%" stop-color="#F6CEB2"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="320" fill="url(#bg3)"/>
+  <circle cx="120" cy="138" r="105" fill="#FFFFFF" fill-opacity="0.5"/>
+  <!-- Back Hair -->
+  <path d="M58 122C58 70 84 48 120 48C156 48 182 70 182 122V196C182 214 168 224 152 224H88C72 224 58 214 58 196V122Z" fill="#1E293B"/>
+  <!-- Shoulders & Blazer -->
+  <path d="M28 320C34 260 62 232 96 224H144C178 232 206 260 212 320H28Z" fill="url(#suit3)"/>
+  <!-- Ivory Silk Blouse -->
+  <path d="M92 222L120 278L148 222H92Z" fill="#FFFBEB"/>
+  <path d="M92 222L80 244L100 258L120 280L92 222Z" fill="#334155"/>
+  <path d="M148 222L160 244L140 258L120 280L148 222Z" fill="#334155"/>
+  <!-- Neck -->
+  <path d="M105 186H135V222C135 230 128 236 120 236C112 236 105 230 105 222V186Z" fill="#EFC3A5"/>
+  <!-- Face -->
+  <path d="M74 118C74 88 94 70 120 70C146 70 166 88 166 118V144C166 174 146 196 120 196C94 196 74 174 74 144V118Z" fill="url(#skin3)"/>
+  <!-- Front Hair Swept -->
+  <path d="M68 126C70 84 90 58 122 58C154 58 172 82 172 126C166 102 152 86 130 82C106 78 86 92 74 114L68 126Z" fill="#1E293B"/>
+  <path d="M94 64C116 58 144 64 160 82C144 74 120 72 98 78L94 64Z" fill="#334155" fill-opacity="0.65"/>
+  <!-- Eyebrows -->
+  <path d="M88 124C94 120 102 120 108 122" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M132 122C138 120 146 120 152 124" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Eyes -->
+  <circle cx="98" cy="138" r="4.2" fill="#0F172A"/>
+  <circle cx="142" cy="138" r="4.2" fill="#0F172A"/>
+  <circle cx="99.3" cy="136.6" r="1.4" fill="#FFFFFF"/>
+  <circle cx="143.3" cy="136.6" r="1.4" fill="#FFFFFF"/>
+  <!-- Subtle Blush -->
+  <ellipse cx="86" cy="152" rx="9" ry="5" fill="#FDA4AF" fill-opacity="0.25"/>
+  <ellipse cx="154" cy="152" rx="9" ry="5" fill="#FDA4AF" fill-opacity="0.25"/>
+  <!-- Nose -->
+  <path d="M120 139V152C120 154 122 155 124 154" stroke="#DDA888" stroke-width="2" stroke-linecap="round"/>
+  <!-- Smile -->
+  <path d="M108 168C113 175 127 175 132 168" stroke="#C76D66" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- Subtle Pearl Earrings -->
+  <circle cx="72" cy="154" r="3" fill="#FFFFFF"/>
+  <circle cx="168" cy="154" r="3" fill="#FFFFFF"/>
+</svg>

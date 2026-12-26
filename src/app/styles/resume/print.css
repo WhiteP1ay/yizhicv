@@ -35,6 +35,7 @@
   .cv-editor-shell,
   .cv-editor-body,
   [data-testid="canvas-workspace"],
+  .cv-canvas-stage,
   .cv-paper-frame {
     display: block !important;
     position: static !important;
