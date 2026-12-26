@@ -1,9 +1,13 @@
 import {
+  buildResumeFromTemplate,
+  type ResumeTemplateId,
+} from "@/lib/shared/resume-templates";
+import {
   sanitizeCustomCss,
   sanitizeResumeHtml,
 } from "@/lib/shared/sanitize-html";
 import {
-  defaultResume,
+  type HeadingStyle,
   type YizhiResume,
   yizhiResumeSchema,
 } from "@/types/resume";
@@ -20,6 +24,7 @@ export type ResumePreview = {
   lineHeight: number;
   fontFamily: "sans" | "serif" | "mono";
   themeColor: string;
+  headingStyle: HeadingStyle;
   sectionGap: number;
   blur: boolean;
 };
@@ -39,7 +44,12 @@ export function isResumeId(id: string) {
 function sectionHtml(resume: YizhiResume, slot: "main" | "sidebar") {
   return resume.sections
     .filter((section) => section.visible && section.slot === slot)
-    .map((section) => sanitizeResumeHtml(section.content))
+    .map((section) => {
+      const surface = section.surface ?? "none";
+      const bleed = section.fullBleed ? ' data-full-bleed="true"' : "";
+      const body = sanitizeResumeHtml(section.content);
+      return `<div class="cv-section-surface" data-surface="${surface}"${bleed}>${body}</div>`;
+    })
     .join("");
 }
 
@@ -72,6 +82,7 @@ export function summarizeResume(resume: YizhiResume): ResumeSummary {
       lineHeight: resume.design.lineHeight,
       fontFamily: resume.design.fontFamily,
       themeColor: resume.design.themeColor,
+      headingStyle: resume.design.headingStyle ?? "plain",
       sectionGap: resume.design.sectionGap,
       blur: resume.settings.isBlurMode,
     },
@@ -112,26 +123,8 @@ export function parseResumeDocument(value: unknown): YizhiResume | null {
   };
 }
 
-export function blankResume(): YizhiResume {
-  const now = new Date().toISOString();
-  return {
-    ...defaultResume,
-    metadata: {
-      id: crypto.randomUUID(),
-      title: "未命名",
-      createdAt: now,
-      updatedAt: now,
-      language: "zh",
-    },
-    layout: { ...defaultResume.layout },
-    settings: {
-      ...defaultResume.settings,
-      customColors: [...defaultResume.settings.customColors],
-      configCards: { ...defaultResume.settings.configCards },
-    },
-    sections: defaultResume.sections.map((section) => ({ ...section })),
-    design: { ...defaultResume.design },
-  };
+export function blankResume(templateId?: ResumeTemplateId): YizhiResume {
+  return buildResumeFromTemplate(templateId);
 }
 
 /** 清空内容，但保留这份简历的 id、标题和创建时间。 */

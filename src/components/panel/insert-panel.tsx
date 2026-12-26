@@ -5,6 +5,7 @@ import { Separator } from "@/components/ui/separator";
 import { DividerInspector } from "./divider-inspector";
 import { ImageInsertPanel } from "./image-insert-panel";
 import { SideLayoutPanel } from "./side-layout-panel";
+import { SkillBarInspector } from "./skill-bar-inspector";
 
 export const InsertPanel: React.FC = () => {
   return (
@@ -22,6 +23,11 @@ export const InsertPanel: React.FC = () => {
 
       {/* 分割线插入与二次编辑区块 */}
       <DividerInspector />
+
+      <Separator className="my-1 bg-slate-100" />
+
+      {/* 技能进度条插入与二次编辑区块 */}
+      <SkillBarInspector />
     </div>
   );
 };

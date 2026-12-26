@@ -6,9 +6,11 @@ import {
   type ColumnDividerLength,
   type ColumnDividerStyle,
   defaultResume,
+  type HeadingStyle,
   type ResumeSection,
   type RightPanelTab,
   SECTION_PRESETS,
+  type SectionSurface,
   SIDEBAR_MAX_WIDTH,
   type YizhiResume,
 } from "@/types/resume";
@@ -44,6 +46,7 @@ interface ResumeState {
   setDividerStyle: (style: ColumnDividerStyle) => void;
   setDividerLength: (length: ColumnDividerLength) => void;
   setThemeColor: (color: string) => void;
+  setHeadingStyle: (style: HeadingStyle) => void;
   setFontFamily: (font: "sans" | "serif" | "mono") => void;
   setFontSize: (size: number) => void;
   setLineHeight: (lineHeight: number) => void;
@@ -55,6 +58,8 @@ interface ResumeState {
   // 模块
   updateSectionContent: (id: string, content: string) => void;
   setSectionSlot: (id: string, slot: "main" | "sidebar") => void;
+  setSectionSurface: (id: string, surface: SectionSurface) => void;
+  setSectionFullBleed: (id: string, fullBleed: boolean) => void;
   toggleSectionVisible: (id: string) => void;
   removeSection: (id: string) => void;
   moveSectionUp: (id: string) => void;
@@ -268,7 +273,10 @@ export const useResumeStore = create<ResumeState>()(
             ...state.resume,
             layout: {
               ...state.resume.layout,
-              sidebarWidth: Math.max(0, Math.min(SIDEBAR_MAX_WIDTH, sidebarWidth)),
+              sidebarWidth: Math.max(
+                0,
+                Math.min(SIDEBAR_MAX_WIDTH, sidebarWidth),
+              ),
             },
             metadata: {
               ...state.resume.metadata,
@@ -342,6 +350,14 @@ export const useResumeStore = create<ResumeState>()(
           resume: {
             ...state.resume,
             design: { ...state.resume.design, themeColor },
+          },
+        })),
+
+      setHeadingStyle: (headingStyle) =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            design: { ...state.resume.design, headingStyle },
           },
         })),
 
@@ -447,6 +463,34 @@ export const useResumeStore = create<ResumeState>()(
           },
         })),
 
+      setSectionSurface: (id, surface) =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            sections: state.resume.sections.map((section) =>
+              section.id === id ? { ...section, surface } : section,
+            ),
+            metadata: {
+              ...state.resume.metadata,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        })),
+
+      setSectionFullBleed: (id, fullBleed) =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            sections: state.resume.sections.map((section) =>
+              section.id === id ? { ...section, fullBleed } : section,
+            ),
+            metadata: {
+              ...state.resume.metadata,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        })),
+
       toggleSectionVisible: (id) =>
         set((state) => ({
           resume: {
@@ -543,6 +587,8 @@ export const useResumeStore = create<ResumeState>()(
           slot: slotOverride || preset.defaultSlot,
           visible: true,
           content: preset.initialContent,
+          surface: "none",
+          fullBleed: false,
         };
 
         set((state) => {
@@ -587,6 +633,8 @@ export const useResumeStore = create<ResumeState>()(
           slot,
           visible: true,
           content: defaultContent,
+          surface: "none",
+          fullBleed: false,
         };
 
         set((state) => ({

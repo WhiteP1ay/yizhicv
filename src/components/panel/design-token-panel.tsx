@@ -8,7 +8,11 @@ import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useResumeStore } from "@/store/resume";
-import type { ColumnDividerLength, ColumnDividerStyle } from "@/types/resume";
+import type {
+  ColumnDividerLength,
+  ColumnDividerStyle,
+  HeadingStyle,
+} from "@/types/resume";
 import { AlignInspector } from "./align-inspector";
 import { ColorPickerPalette } from "./color-picker-palette";
 import { ConfigCard } from "./config-card";
@@ -30,6 +34,8 @@ const FONT_OPTIONS: Array<{
 export const DesignTokenPanel: React.FC = () => {
   const {
     resume,
+    setThemeColor,
+    setHeadingStyle,
     setFontFamily,
     setFontSize,
     setLineHeight,
@@ -61,6 +67,37 @@ export const DesignTokenPanel: React.FC = () => {
         icon={<Sliders className="size-3.5 text-blue-600" />}
         className="space-y-4"
       >
+        {/* 主题色与标题风格联动 */}
+        <section className="space-y-3">
+          <ColorPickerPalette
+            label="主题色"
+            value={design.themeColor}
+            onChange={setThemeColor}
+            onReset={() => setThemeColor("#0f172a")}
+            defaultLabel="曜石黑 (默认)"
+          />
+
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-medium text-slate-600">
+              标题风格
+            </span>
+            <SegmentedControl
+              columns={4}
+              size="xs"
+              value={design.headingStyle ?? "plain"}
+              options={[
+                { value: "plain", label: "简约" },
+                { value: "underline", label: "下划线" },
+                { value: "left-bar", label: "左色条" },
+                { value: "pill-line", label: "胶囊线" },
+              ]}
+              onValueChange={(next) => setHeadingStyle(next as HeadingStyle)}
+            />
+          </div>
+        </section>
+
+        <Separator className="my-2 bg-slate-200/60" />
+
         {/* 字体族群 */}
         <section className="space-y-2">
           <div className="text-[11px] font-medium text-slate-600 flex items-center gap-1.5">

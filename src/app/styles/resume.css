@@ -2,6 +2,7 @@
 
 @import "./resume/editor.css";
 @import "./resume/type.css";
+@import "./resume/theme-presets.css";
 @import "./resume/side.css";
 @import "./resume/image.css";
 @import "./resume/print.css";

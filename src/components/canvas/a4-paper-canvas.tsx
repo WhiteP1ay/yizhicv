@@ -60,6 +60,7 @@ export const A4PaperCanvas: React.FC = () => {
       {/* 真实 A4 物理比例纸张 (794px × 1123px) */}
       <div
         id="cv-print-target"
+        data-heading-style={design.headingStyle}
         className={`cv-page-a4 bg-white shadow-2xl transition-shadow duration-300 relative flex flex-col ${
           isBlurMode ? "cv-preview-blur" : ""
         } ${paperFontClass}`}

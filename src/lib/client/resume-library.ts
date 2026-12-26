@@ -1,6 +1,5 @@
 import "@/lib/client/require-browser";
 
-import { blankResume } from "@/lib/shared/resume-document";
 import {
   readLocalResume,
   removeLocalResume,
@@ -12,6 +11,8 @@ import {
   readRemoteResume,
   saveRemoteResume,
 } from "@/lib/client/resumes-remote";
+import { blankResume } from "@/lib/shared/resume-document";
+import type { ResumeTemplateId } from "@/lib/shared/resume-templates";
 import type { YizhiResume } from "@/types/resume";
 
 const PERSIST_IDLE_MS = 2000;
@@ -119,7 +120,9 @@ async function runResumePersist(
 export type ResumeSaveOutcome = "saved" | "local-only" | "unchanged";
 
 /** 手动保存 / ⌘S：本机立刻写入，并同步服务端 */
-export async function saveResumeNow(resume: YizhiResume): Promise<ResumeSaveOutcome> {
+export async function saveResumeNow(
+  resume: YizhiResume,
+): Promise<ResumeSaveOutcome> {
   writeLocalResume(resume);
   const id = resume.metadata.id;
   const pending = remoteTimers.get(id);
@@ -139,9 +142,7 @@ export async function loadResumeList() {
   return listRemoteResumes();
 }
 
-export async function openResume(
-  id: string,
-): Promise<{
+export async function openResume(id: string): Promise<{
   resume: YizhiResume;
   source: "remote" | "local" | "local-newer";
 } | null> {
@@ -173,8 +174,8 @@ export async function openResume(
   return null;
 }
 
-export async function createResume() {
-  const resume = blankResume();
+export async function createResume(templateId?: ResumeTemplateId) {
+  const resume = blankResume(templateId);
   await saveRemoteResume(resume);
   markResumeOpened(resume);
   return resume;

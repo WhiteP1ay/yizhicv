@@ -10,7 +10,7 @@ import { TableHeader, TableRow } from "@tiptap/extension-table";
 import { FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { GripVertical, Trash2 } from "lucide-react";
+import { GripVertical, Maximize2, PaintBucket, Trash2 } from "lucide-react";
 import type React from "react";
 import { useEffect } from "react";
 import { CanvasBubbleMenu } from "@/components/editor/bubble-menu";
@@ -22,9 +22,13 @@ import {
   ResumeInlineImage,
 } from "@/components/editor/extensions/resume-image";
 import { ResumeTable } from "@/components/editor/extensions/side-layout";
+import { SkillBar } from "@/components/editor/extensions/skill-bar";
 import { TextAlign } from "@/components/editor/extensions/text-align";
 import { Button } from "@/components/ui/button";
-import { IMAGE_TRAY_DRAG_TYPE, readImageTrayDrag } from "@/lib/client/image-tray-drag";
+import {
+  IMAGE_TRAY_DRAG_TYPE,
+  readImageTrayDrag,
+} from "@/lib/client/image-tray-drag";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { confirmDialog } from "@/store/confirm-dialog";
 import { useResumeStore } from "@/store/resume";
@@ -39,6 +43,8 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
 }) => {
   const {
     updateSectionContent,
+    setSectionSurface,
+    setSectionFullBleed,
     removeSection,
     setActiveSectionId,
     activeSectionId,
@@ -89,6 +95,7 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
         trailingNode: false, // 禁用强制末尾追加空白段落，防止列表后产生无法删除的空白行
       }),
       CustomDivider,
+      SkillBar,
       ResumeTable,
       TextAlign,
       TableRow,
@@ -187,11 +194,29 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
   // 激活态：当前模块被置为活跃模块
   const isActive = activeSectionId === section.id;
 
+  const surface = section.surface ?? "none";
+  const fullBleed = Boolean(section.fullBleed);
+
+  const cycleSurface = () => {
+    const order = ["none", "tint", "solid"] as const;
+    const next = order[(order.indexOf(surface) + 1) % order.length];
+    setSectionSurface(section.id, next);
+  };
+
+  const surfaceTitle =
+    surface === "none"
+      ? "模块背景：无（点击切换浅色底）"
+      : surface === "tint"
+        ? "模块背景：浅主题底（点击切换深色底）"
+        : "模块背景：深主题底反白（点击恢复透明）";
+
   return (
     <div
       ref={setNodeRef}
       style={style}
       data-section-id={section.id}
+      data-surface={surface}
+      data-full-bleed={fullBleed ? "true" : undefined}
       onPointerDown={() => {
         if (activeSectionId !== section.id) {
           setActiveSectionId(section.id);
@@ -200,18 +225,52 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
           }
         }
       }}
-      className={`cv-section-container relative group rounded transition-[box-shadow,background-color] duration-150 ${
+      className={`cv-section-container cv-section-surface relative group rounded transition-[box-shadow,background-color] duration-150 ${
         isActive
-          ? "ring-1 ring-blue-500/40 bg-blue-50/10"
+          ? "ring-1 ring-blue-500/40"
           : "hover:ring-1 hover:ring-slate-300/60"
       }`}
     >
-      {/* 悬停与激活把手控制栏 (仅拖拽把手与删除，打印时隐藏) */}
+      {/* 悬停与激活把手控制栏 (外观/通栏/拖拽/删除，打印时隐藏) */}
       <div
-        className={`no-print absolute -top-9 right-1 z-30 ${
+        className={`no-print absolute ${
+          fullBleed ? "top-2 right-2" : "-top-9 right-1"
+        } z-30 ${
           isActive ? "flex" : "hidden group-hover:flex"
         } items-center gap-0.5 p-1 bg-slate-900/95 backdrop-blur-md text-white rounded-lg shadow-xl border border-slate-700/60 animate-in fade-in zoom-in-95 duration-100`}
       >
+        {/* 模块背景循环切换：无 / 浅主题底 / 深主题底反白 */}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={cycleSurface}
+          className={`h-7 w-7 p-0 rounded transition-colors cursor-pointer ${
+            surface !== "none"
+              ? "bg-white/20 text-white hover:bg-white/30"
+              : "text-slate-300 hover:bg-slate-700/80 hover:text-white"
+          }`}
+          title={surfaceTitle}
+        >
+          <PaintBucket className="size-3.5" />
+        </Button>
+
+        {/* 通栏贴边开关（跨越页面外边距，适合顶部个人通栏头） */}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => setSectionFullBleed(section.id, !fullBleed)}
+          className={`h-7 w-7 p-0 rounded transition-colors cursor-pointer ${
+            fullBleed
+              ? "bg-white/20 text-white hover:bg-white/30"
+              : "text-slate-300 hover:bg-slate-700/80 hover:text-white"
+          }`}
+          title={fullBleed ? "取消通栏贴边" : "设为通栏贴边（贴满纸张边缘）"}
+        >
+          <Maximize2 className="size-3.5" />
+        </Button>
+
         {/* 拖拽把手 */}
         <Button
           ref={setActivatorNodeRef}

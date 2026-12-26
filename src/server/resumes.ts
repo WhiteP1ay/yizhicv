@@ -40,6 +40,7 @@ function summaryOf(row: {
           lineHeight: resume.design.lineHeight,
           fontFamily: resume.design.fontFamily,
           themeColor: resume.design.themeColor,
+          headingStyle: resume.design.headingStyle ?? "plain",
           sectionGap: resume.design.sectionGap,
           blur: Boolean(resume.settings?.isBlurMode),
         }
@@ -50,6 +51,7 @@ function summaryOf(row: {
           lineHeight: 1.45,
           fontFamily: "sans" as const,
           themeColor: "#0f172a",
+          headingStyle: "plain" as const,
           sectionGap: 16,
           blur: false,
         },

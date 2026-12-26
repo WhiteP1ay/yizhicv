@@ -75,11 +75,14 @@
     page-break-inside: avoid;
   }
 
-  /* 清除画布内选中态、悬停框与交互辅助线 */
+  /* 清除画布内选中态、悬停框与交互辅助线（保留有底色外观的模块背景） */
   .cv-section-container {
     box-shadow: none !important;
-    border-color: transparent !important;
     outline: none !important;
+  }
+
+  .cv-section-container:not([data-surface="tint"]):not([data-surface="solid"]) {
+    border-color: transparent !important;
     background: transparent !important;
   }
 

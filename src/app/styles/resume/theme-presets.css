@@ -1,0 +1,137 @@
+/* 主题色联动、4 套标题风格预设，以及模块底色 / 通栏贴边外观（画布、打印与列表缩略图共用） */
+
+/* 1. 标题风格：底部分割线 */
+[data-heading-style="underline"] h2,
+[data-heading-style="underline"] .cv-inline-editor h2 {
+  color: var(--cv-theme, #0f172a);
+  padding-bottom: 0.25em !important;
+  border-bottom: 1.5px solid
+    color-mix(in srgb, var(--cv-theme, #0f172a) 28%, transparent) !important;
+  margin-bottom: 0.45em !important;
+}
+
+/* 2. 标题风格：左侧主题色竖条 + 浅色底 */
+[data-heading-style="left-bar"] h2,
+[data-heading-style="left-bar"] .cv-inline-editor h2 {
+  color: var(--cv-theme, #0f172a);
+  padding: 0.2em 0.55em !important;
+  border-left: 3.5px solid var(--cv-theme, #0f172a) !important;
+  background: color-mix(in srgb, var(--cv-theme, #0f172a) 7%, transparent);
+  border-radius: 0 4px 4px 0;
+  margin-bottom: 0.45em !important;
+}
+
+/* 3. 标题风格：胶囊竖块 + 贯穿右侧横线 */
+[data-heading-style="pill-line"] h2,
+[data-heading-style="pill-line"] .cv-inline-editor h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--cv-theme, #0f172a);
+  margin-bottom: 0.45em !important;
+}
+
+[data-heading-style="pill-line"] h2::before,
+[data-heading-style="pill-line"] .cv-inline-editor h2::before {
+  content: "";
+  width: 0.4em;
+  height: 1em;
+  border-radius: 2px;
+  background: var(--cv-theme, #0f172a);
+  flex-shrink: 0;
+}
+
+[data-heading-style="pill-line"] h2::after,
+[data-heading-style="pill-line"] .cv-inline-editor h2::after {
+  content: "";
+  flex: 1;
+  height: 1.5px;
+  background: color-mix(in srgb, var(--cv-theme, #0f172a) 26%, transparent);
+}
+
+/* 4. 模块外观：浅主题色卡片 */
+.cv-section-surface[data-surface="tint"] {
+  background: color-mix(in srgb, var(--cv-theme, #0f172a) 6%, #ffffff);
+  border-left: 3.5px solid var(--cv-theme, #0f172a);
+  padding: 12px 16px;
+  border-radius: 6px;
+}
+
+/* 5. 模块外观：深主题色底 + 自动反白 */
+.cv-section-surface[data-surface="solid"] {
+  background: var(--cv-theme, #0f172a);
+  color: #ffffff;
+  padding: 16px 20px;
+  border-radius: 6px;
+}
+
+.cv-section-surface[data-surface="solid"] h1,
+.cv-section-surface[data-surface="solid"] h2,
+.cv-section-surface[data-surface="solid"] h3,
+.cv-section-surface[data-surface="solid"] p,
+.cv-section-surface[data-surface="solid"] li {
+  color: inherit;
+}
+
+.cv-section-surface[data-surface="solid"] h2::before {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.cv-section-surface[data-surface="solid"] h2::after {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* 6. 模块通栏贴边（Full-bleed，跨越页面左右和顶部外边距） */
+.cv-section-surface[data-full-bleed="true"] {
+  margin-left: calc(var(--cv-page-padding, 16mm) * -1);
+  margin-right: calc(var(--cv-page-padding, 16mm) * -1);
+  padding-left: var(--cv-page-padding, 16mm);
+  padding-right: var(--cv-page-padding, 16mm);
+  border-radius: 0;
+  border-left: none;
+}
+
+.cv-section-surface[data-full-bleed="true"]:first-child {
+  margin-top: calc(var(--cv-page-padding, 16mm) * -1);
+  padding-top: max(16px, calc(var(--cv-page-padding, 16mm) * 0.8));
+  padding-bottom: 16px;
+}
+
+/* 7. 技能进度条（编辑器静态 HTML 与列表缩略图共用） */
+.cv-skill-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0.35em 0;
+}
+
+.cv-skill-bar-label {
+  min-width: 72px;
+  font-size: 0.92em;
+  font-weight: 500;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.cv-skill-bar-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--cv-theme, #0f172a) 12%, #e2e8f0);
+  overflow: hidden;
+}
+
+.cv-skill-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--cv-skill-color, var(--cv-theme, #0f172a));
+}
+
+.cv-skill-bar-value {
+  font-size: 0.82em;
+  opacity: 0.7;
+  min-width: 30px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}

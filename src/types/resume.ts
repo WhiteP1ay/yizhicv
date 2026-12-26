@@ -1,10 +1,23 @@
 import { z } from "zod";
 
+export const sectionSurfaceSchema = z.enum(["none", "tint", "solid"]);
+export type SectionSurface = z.infer<typeof sectionSurfaceSchema>;
+
+export const headingStyleSchema = z.enum([
+  "plain",
+  "underline",
+  "left-bar",
+  "pill-line",
+]);
+export type HeadingStyle = z.infer<typeof headingStyleSchema>;
+
 export const resumeSectionSchema = z.object({
   id: z.string(),
   slot: z.enum(["main", "sidebar"]).default("main"),
   visible: z.boolean().default(true),
   content: z.string().default(""),
+  surface: sectionSurfaceSchema.default("none"),
+  fullBleed: z.boolean().default(false),
 });
 export type ResumeSection = z.infer<typeof resumeSectionSchema>;
 
@@ -60,6 +73,7 @@ export type ResumeSettings = z.infer<typeof resumeSettingsSchema>;
  */
 export const resumeDesignSchema = z.object({
   themeColor: z.string().default("#0f172a"),
+  headingStyle: headingStyleSchema.default("plain"),
   fontFamily: z.enum(["sans", "serif", "mono"]).default("sans"),
   fontSize: z.number().min(6).max(20).default(10.5),
   lineHeight: z.number().min(0.8).max(3.0).default(1.45),
@@ -283,34 +297,45 @@ export const defaultResume: YizhiResume = {
       slot: SECTION_PRESETS.profile.defaultSlot,
       visible: true,
       content: SECTION_PRESETS.profile.initialContent,
+      surface: "none",
+      fullBleed: false,
     },
     {
       id: "sec_experience",
       slot: SECTION_PRESETS.experience.defaultSlot,
       visible: true,
       content: SECTION_PRESETS.experience.initialContent,
+      surface: "none",
+      fullBleed: false,
     },
     {
       id: "sec_project",
       slot: SECTION_PRESETS.project.defaultSlot,
       visible: true,
       content: SECTION_PRESETS.project.initialContent,
+      surface: "none",
+      fullBleed: false,
     },
     {
       id: "sec_education",
       slot: SECTION_PRESETS.education.defaultSlot,
       visible: true,
       content: SECTION_PRESETS.education.initialContent,
+      surface: "none",
+      fullBleed: false,
     },
     {
       id: "sec_skills",
       slot: SECTION_PRESETS.skill.defaultSlot,
       visible: true,
       content: SECTION_PRESETS.skill.initialContent,
+      surface: "none",
+      fullBleed: false,
     },
   ],
   design: {
     themeColor: "#0f172a",
+    headingStyle: "plain",
     fontFamily: "sans",
     fontSize: 10.5,
     lineHeight: 1.45,

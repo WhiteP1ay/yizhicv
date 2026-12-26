@@ -12,6 +12,13 @@ import { LoginDialog } from "@/components/layout/login-dialog";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -22,13 +29,21 @@ import {
 import { Input } from "@/components/ui/input";
 import { Loading } from "@/components/ui/loading";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import type { ResumeSummary } from "@/lib/shared/resume-document";
 import {
   createResume,
   deleteResume,
   loadResumeList,
   renameResume,
 } from "@/lib/client/resume-library";
+import {
+  type ResumeSummary,
+  resumePreviewHtml,
+} from "@/lib/shared/resume-document";
+import {
+  buildResumeFromTemplate,
+  RESUME_TEMPLATES,
+  type ResumeTemplateId,
+} from "@/lib/shared/resume-templates";
 import { confirmDialog } from "@/store/confirm-dialog";
 
 function formatWhen(value: string) {
@@ -93,12 +108,14 @@ export default function ResumeListPage() {
   }, [reload, status, user]);
 
   const [creating, setCreating] = useState(false);
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
 
-  const create = async () => {
+  const create = async (templateId?: ResumeTemplateId) => {
     if (creating) return;
     setCreating(true);
     try {
-      const resume = await createResume();
+      const resume = await createResume(templateId);
+      setTemplateDialogOpen(false);
       router.push(`/app/${resume.metadata.id}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "简历暂时建不了");
@@ -168,7 +185,10 @@ export default function ResumeListPage() {
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
-                  <Button type="button" onClick={() => void create()}>
+                  <Button
+                    type="button"
+                    onClick={() => setTemplateDialogOpen(true)}
+                  >
                     新建简历
                   </Button>
                 </EmptyContent>
@@ -213,6 +233,7 @@ export default function ResumeListPage() {
                     }}
                   >
                     <div
+                      data-heading-style={resume.preview.headingStyle ?? "plain"}
                       className={`cv-sheet pointer-events-none absolute top-0 left-0 h-[1123px] w-[794px] origin-top-left text-slate-800 ${
                         resume.preview.fontFamily === "serif"
                           ? "font-serif"
@@ -226,6 +247,7 @@ export default function ResumeListPage() {
                         fontSize: `${resume.preview.fontSize}pt`,
                         lineHeight: resume.preview.lineHeight,
                         ["--cv-theme" as string]: resume.preview.themeColor,
+                        ["--cv-page-padding" as string]: `${resume.preview.pagePadding}mm`,
                         ["--cv-line-height" as string]: String(
                           resume.preview.lineHeight,
                         ),
@@ -286,7 +308,7 @@ export default function ResumeListPage() {
               <button
                 type="button"
                 disabled={creating}
-                onClick={() => void create()}
+                onClick={() => setTemplateDialogOpen(true)}
                 className="group flex aspect-[210/297] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-sm border border-dashed border-slate-300/90 bg-white/50 text-slate-500 transition duration-200 hover:-translate-y-1 hover:border-slate-400 hover:bg-white hover:text-slate-900 hover:shadow-[0_12px_24px_rgba(15,23,42,0.08)] disabled:pointer-events-none disabled:opacity-60"
               >
                 <span className="flex size-10 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition duration-200 group-hover:bg-slate-900 group-hover:text-white">
@@ -301,6 +323,78 @@ export default function ResumeListPage() {
           )}
         </main>
       </AuthGate>
+
+      <Dialog
+        open={templateDialogOpen}
+        onOpenChange={(next) => {
+          if (!creating) setTemplateDialogOpen(next);
+        }}
+      >
+        <DialogContent
+          showCloseButton
+          className="sm:max-w-3xl gap-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl"
+        >
+          <DialogHeader className="gap-1">
+            <DialogTitle className="text-base font-semibold text-slate-950">
+              选择简历模板
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              选一套起点模板，进入编辑器后所有主题色、标题风格与分栏布局仍可自由调整
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {RESUME_TEMPLATES.map((template) => {
+              const sample = buildResumeFromTemplate(template.id);
+              const previewHtml = resumePreviewHtml(sample);
+              return (
+                <button
+                  key={template.id}
+                  type="button"
+                  disabled={creating}
+                  onClick={() => void create(template.id)}
+                  className="group flex flex-col text-left cursor-pointer disabled:pointer-events-none disabled:opacity-60"
+                >
+                  <div
+                    className="relative aspect-[210/297] w-full overflow-hidden rounded-md bg-white shadow-xs ring-1 ring-slate-200 transition duration-200 group-hover:-translate-y-1 group-hover:ring-slate-900/40 group-hover:shadow-md"
+                    style={{ containerType: "inline-size" }}
+                  >
+                    <div
+                      data-heading-style={template.headingStyle}
+                      className="cv-sheet pointer-events-none absolute top-0 left-0 h-[1123px] w-[794px] origin-top-left font-sans text-slate-800"
+                      style={{
+                        transform: "scale(calc(100cqw / 794px))",
+                        padding: `${sample.design.pagePadding}mm`,
+                        fontSize: `${sample.design.fontSize}pt`,
+                        lineHeight: sample.design.lineHeight,
+                        ["--cv-theme" as string]: template.themeColor,
+                        ["--cv-page-padding" as string]: `${sample.design.pagePadding}mm`,
+                        ["--cv-line-height" as string]: String(
+                          sample.design.lineHeight,
+                        ),
+                        ["--cv-gap" as string]: `${sample.design.sectionGap}px`,
+                      }}
+                      dangerouslySetInnerHTML={{ __html: previewHtml }}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: template.themeColor }}
+                    />
+                    <span className="truncate text-xs font-medium text-slate-900">
+                      {template.name}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                    {template.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <LoginDialog />
       <ConfirmDialog />
