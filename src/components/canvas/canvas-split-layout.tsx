@@ -48,7 +48,7 @@ export const CanvasSplitLayout: React.FC<CanvasSplitLayoutProps> = ({
       {/* 1. 侧边栏槽位 */}
       <aside
         style={{ width: `${sidebarWidth}px` }}
-        className="flex-shrink-0 flex flex-col gap-[var(--cv-gap)] pr-4 relative min-w-0"
+        className="cv-slot-sidebar flex-shrink-0 flex flex-col gap-[var(--cv-gap)] pr-4 relative min-w-0"
       >
         <SortableContext
           items={sidebarSections.map((s) => s.id)}

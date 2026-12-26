@@ -29,7 +29,8 @@ export function useResumeFileActions(
 ) {
   const { onActionComplete } = options;
   const router = useRouter();
-  const { resume, clearResume, importResume } = useResumeStore();
+  const { resume, clearResume, importResume, setActiveSectionId } =
+    useResumeStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleNew = useCallback(() => {
@@ -123,11 +124,36 @@ export function useResumeFileActions(
     [resume, importResume],
   );
 
-  // 4. 导出 PDF
+  // 4. 导出 PDF：等菜单关闭、清理选中态，并临时设置文档标题作为默认 PDF 文件名
   const exportPdf = useCallback(() => {
     onActionComplete?.();
-    window.print();
-  }, [onActionComplete]);
+    setActiveSectionId(null);
+    if (
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.tagName !== "BODY"
+    ) {
+      document.activeElement.blur();
+    }
+
+    const previousTitle = document.title;
+    const exportTitle = getResumeExportName(resume);
+    document.title = exportTitle;
+
+    let restored = false;
+    const restoreTitle = () => {
+      if (restored) return;
+      restored = true;
+      document.title = previousTitle;
+      window.removeEventListener("afterprint", restoreTitle);
+    };
+    window.addEventListener("afterprint", restoreTitle);
+
+    window.setTimeout(() => {
+      window.print();
+      // 某些浏览器或取消打印时的兜底恢复
+      window.setTimeout(restoreTitle, 1000);
+    }, 120);
+  }, [onActionComplete, resume, setActiveSectionId]);
 
   // 5. 导出 JSON
   const exportJson = useCallback(() => {

@@ -56,11 +56,11 @@ export function ResumeEditor({ resumeId }: { resumeId: string }) {
   }, [handleDeselect]);
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-100/90 relative select-none">
+    <div className="cv-editor-shell flex flex-col h-screen w-screen overflow-hidden bg-slate-100/90 relative select-none">
       <AppTopBar />
 
       <AuthGate>
-        <div className="flex flex-1 overflow-hidden relative">
+        <div className="cv-editor-body flex flex-1 overflow-hidden relative">
           {ready ? (
             <>
               <main

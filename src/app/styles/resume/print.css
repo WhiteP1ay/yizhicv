@@ -1,4 +1,4 @@
-/* 打印与导出 PDF。屏幕上的选中框、拖拽手柄在这里关掉。 */
+/* 打印与导出 PDF。清除编辑器壳子、菜单浮层、缩放与灰底，纯净输出矢量 A4。 */
 
 @media print {
   @page {
@@ -6,49 +6,80 @@
     margin: 0;
   }
 
+  html,
   body {
+    width: 210mm !important;
+    height: auto !important;
+    min-height: 0 !important;
     background: white !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: visible !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
+  /* 隐藏所有非画布 UI：顶栏、侧边面板、菜单/弹窗 Portal、Toast 等 */
+  header,
+  nav,
+  .no-print,
+  [role="menu"],
+  [role="dialog"],
+  [data-slot="menubar-content"],
+  [data-slot="menubar-sub-content"],
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+
+  /* 彻底复位编辑器外层壳子与画布缩放容器，避免灰底、偏移和多页截断 */
+  .cv-editor-shell,
+  .cv-editor-body,
+  [data-testid="canvas-workspace"],
+  .cv-paper-frame {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+    transform: none !important;
+  }
+
+  /* 纯净 A4 纸张目标 */
+  #cv-print-target {
+    display: flex !important;
+    flex-direction: column !important;
+    transform: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    width: 210mm !important;
+    min-height: 297mm !important;
+    padding: var(--cv-page-padding, 16mm) !important;
+    background: white !important;
+  }
+
+  /* 脱敏模式保持模糊 */
   .cv-preview-blur .cv-blur-mark {
     filter: blur(4px) !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
-  header,
-  nav,
-  .md\:hidden,
-  .SectionEditorPane,
-  aside:not(.cv-slot-sidebar),
-  button,
-  .no-print {
-    display: none !important;
-  }
-
-  #cv-print-target {
-    transform: none !important;
-    box-shadow: none !important;
-    margin: 0 auto !important;
-    width: 210mm !important;
-    min-height: 297mm !important;
-    padding: var(--cv-page-padding, 16mm) !important;
-    page-break-after: always;
-  }
-
-  /* 打印时避免断行截断 */
+  /* 打印时避免单个条目被跨页腰斩 */
   .cv-section-block,
   .cv-entry {
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
+  /* 清除画布内选中态、悬停框与交互辅助线 */
   .cv-section-container {
     box-shadow: none !important;
+    border-color: transparent !important;
+    outline: none !important;
     background: transparent !important;
   }
 

@@ -40,7 +40,7 @@ export const A4PaperCanvas: React.FC = () => {
   return (
     <div
       style={containerStyle}
-      className="transition-all duration-150 ease-out flex-shrink-0"
+      className="cv-paper-frame transition-all duration-150 ease-out flex-shrink-0"
     >
       {/* 纸张外顶部操作栏：左侧文件名编辑，右侧单双列布局切换器 */}
       <CanvasTopBar
