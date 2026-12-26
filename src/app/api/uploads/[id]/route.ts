@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withApiAuth } from "@/server/api-auth";
+import { readJsonObject } from "@/server/request-json";
 import { renameUserImage } from "@/server/user-images";
 
 const imageIdPattern =
@@ -13,7 +14,7 @@ export const PATCH = withApiAuth<IdParams>(async (request, user, { params }) => 
     return NextResponse.json({ message: "找不到这张图片" }, { status: 404 });
   }
 
-  const body: { name?: unknown } = await request.json().catch(() => ({}));
+  const body = await readJsonObject(request);
   const name = typeof body.name === "string" ? body.name : "";
   const renamed = await renameUserImage(user.id, id, name);
   if (!renamed.ok) {

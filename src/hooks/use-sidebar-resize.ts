@@ -3,6 +3,7 @@
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useResumeStore } from "@/store/resume";
+import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/types/resume";
 
 interface UseSidebarResizeOptions {
   minWidth?: number;
@@ -23,8 +24,8 @@ interface UseSidebarResizeOptions {
  */
 export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
   const {
-    minWidth = 120,
-    maxWidth = 580,
+    minWidth = SIDEBAR_MIN_WIDTH,
+    maxWidth = SIDEBAR_MAX_WIDTH,
     snapThreshold = 70,
     defaultExpandWidth = 180,
     onClick,

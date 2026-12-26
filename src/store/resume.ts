@@ -9,6 +9,7 @@ import {
   type ResumeSection,
   type RightPanelTab,
   SECTION_PRESETS,
+  SIDEBAR_MAX_WIDTH,
   type YizhiResume,
 } from "@/types/resume";
 
@@ -267,7 +268,7 @@ export const useResumeStore = create<ResumeState>()(
             ...state.resume,
             layout: {
               ...state.resume.layout,
-              sidebarWidth: Math.max(0, Math.min(580, sidebarWidth)),
+              sidebarWidth: Math.max(0, Math.min(SIDEBAR_MAX_WIDTH, sidebarWidth)),
             },
             metadata: {
               ...state.resume.metadata,

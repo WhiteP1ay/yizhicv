@@ -3,6 +3,7 @@
 import { closestCenter, DndContext } from "@dnd-kit/core";
 import type React from "react";
 import { useA4Canvas } from "@/hooks/use-a4-canvas";
+import { sanitizeCustomCss } from "@/lib/shared/sanitize-html";
 import { CanvasPaddingHighlight } from "./canvas-padding-highlight";
 import { CanvasSingleLayout } from "./canvas-single-layout";
 import { CanvasSplitLayout } from "./canvas-split-layout";
@@ -130,8 +131,13 @@ export const A4PaperCanvas: React.FC = () => {
           }
         `}</style>
 
-        {/* 用户自定 CSS 钩子 */}
-        {design.customCss && <style>{design.customCss}</style>}
+        {/* 用户自定 CSS 钩子（净化并限定在 #cv-print-target 作用域内） */}
+        {(() => {
+          const safeCss = sanitizeCustomCss(design.customCss);
+          return safeCss ? (
+            <style>{`#cv-print-target { ${safeCss} }`}</style>
+          ) : null;
+        })()}
 
         {/* 页面外边距动态辅助参考高亮层 */}
         <CanvasPaddingHighlight

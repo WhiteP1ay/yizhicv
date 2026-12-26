@@ -39,9 +39,16 @@ export function mirrorLocalResume(resume: YizhiResume) {
   writeLocalResume(resume);
 }
 
-/** 打开或从服务端载入后，对齐「已保存」快照，避免误触发 PUT */
-export function markResumeOpened(resume: YizhiResume) {
-  lastSavedSnapshot.set(resume.metadata.id, resumeSnapshot(resume));
+/** 打开或从服务端载入后，对齐「已保存」快照（仅云端来源重置快照，离线来源保持 dirty 以便保存上云） */
+export function markResumeOpened(
+  resume: YizhiResume,
+  source: "remote" | "local" | "local-newer" = "remote",
+) {
+  if (source === "remote") {
+    lastSavedSnapshot.set(resume.metadata.id, resumeSnapshot(resume));
+  } else {
+    lastSavedSnapshot.delete(resume.metadata.id);
+  }
   writeLocalResume(resume);
 }
 
@@ -134,12 +141,26 @@ export async function loadResumeList() {
 
 export async function openResume(
   id: string,
-): Promise<{ resume: YizhiResume; source: "remote" | "local" } | null> {
+): Promise<{
+  resume: YizhiResume;
+  source: "remote" | "local" | "local-newer";
+} | null> {
   const local = readLocalResume(id);
 
   try {
     const remote = await readRemoteResume(id);
     if (remote) {
+      if (local) {
+        const localTime = Date.parse(local.metadata.updatedAt);
+        const remoteTime = Date.parse(remote.metadata.updatedAt);
+        if (
+          Number.isFinite(localTime) &&
+          Number.isFinite(remoteTime) &&
+          localTime > remoteTime
+        ) {
+          return { resume: local, source: "local-newer" };
+        }
+      }
       writeLocalResume(remote);
       return { resume: remote, source: "remote" };
     }

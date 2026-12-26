@@ -1,46 +1,46 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AiChat } from "@/components/ai/ai-chat";
 import { AiChatMenu } from "@/components/ai/ai-chat-menu";
-import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { type AiChatMode, readAiMode, writeAiMode } from "@/lib/client/ai-mode";
 import {
   flushThreadPersist,
   markThreadOpened,
   scheduleThreadPersist,
 } from "@/lib/client/ai-thread-persist";
-import { listRemoteThreads, readRemoteThread } from "@/lib/client/ai-thread-remote";
+import {
+  deleteRemoteThread,
+  listRemoteThreads,
+  readRemoteThread,
+  renameRemoteThread,
+} from "@/lib/client/ai-thread-remote";
 import {
   AI_THREAD_LIMIT,
+  AI_THREAD_TITLE_MAX,
   type AiChatTurn,
   type AiThread,
   type AiThreadSummary,
+  sanitizeThreadTitle,
   titleFromMessages,
 } from "@/lib/shared/ai-threads";
-import { useSettingsDialog } from "@/store/api-key-dialog";
-
-function modeLabel(mode: AiChatMode | null) {
-  if (mode === "byok") return "BYOK";
-  if (mode === "platform") return "账号额度";
-  return "AI";
-}
+import { confirmDialog } from "@/store/confirm-dialog";
 
 export function AiPanel() {
   const { status, user } = useCurrentUser();
-  const openSettings = useSettingsDialog((state) => state.openDialog);
-  const [mode, setMode] = useState<AiChatMode | null>(null);
-  const [ready, setReady] = useState(false);
   const [threads, setThreads] = useState<AiThreadSummary[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [viewKey, setViewKey] = useState("draft");
   const [messages, setMessages] = useState<AiChatTurn[]>([]);
   const [pending, setPending] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const skipTitleSaveRef = useRef(false);
   const threadIdRef = useRef<string | null>(null);
   const threadCache = useRef(new Map<string, AiThread>());
+  const manualTitled = useRef(new Set<string>());
   const epoch = useRef(0);
   const pendingWasTrue = useRef(false);
 
@@ -55,6 +55,7 @@ export function AiPanel() {
     setThreadId(thread.id);
     setMessages(thread.messages);
     setViewKey(thread.id);
+    setEditingTitle(false);
   }, []);
 
   useEffect(() => {
@@ -98,14 +99,12 @@ export function AiPanel() {
         const summaries = await listRemoteThreads();
         if (stale()) return;
         setThreads(summaries);
-        setMode(readAiMode());
-        setReady(true);
       } catch (error) {
         if (stale()) return;
-        toast.error(error instanceof Error ? error.message : "对话列表读不出来");
+        toast.error(
+          error instanceof Error ? error.message : "对话列表读不出来",
+        );
         setThreads([]);
-        setMode(readAiMode());
-        setReady(true);
       }
     })();
 
@@ -114,19 +113,16 @@ export function AiPanel() {
     };
   }, [status, user]);
 
-  const choose = (next: AiChatMode) => {
-    writeAiMode(next);
-    setMode(next);
-  };
-
   const commit = (next: AiChatTurn[]) => {
     epoch.current += 1;
     setMessages(next);
     if (next.length === 0) return;
     const id = threadIdRef.current ?? crypto.randomUUID();
+    const existing = threadCache.current.get(id);
+    const title = existing?.title || titleFromMessages(next);
     const thread: AiThread = {
       id,
-      title: titleFromMessages(next),
+      title,
       updatedAt: Date.now(),
       messages: next,
     };
@@ -147,6 +143,31 @@ export function AiPanel() {
     scheduleThreadPersist(thread, persistError);
   };
 
+  const handleTitleGenerated = useCallback(
+    (rawTitle: string) => {
+      const id = threadIdRef.current;
+      if (!id || manualTitled.current.has(id)) return;
+      const nextTitle = sanitizeThreadTitle(rawTitle);
+      if (!nextTitle) return;
+      const cached = threadCache.current.get(id);
+      if (cached) {
+        const updated: AiThread = {
+          ...cached,
+          title: nextTitle,
+          updatedAt: Date.now(),
+        };
+        threadCache.current.set(id, updated);
+        flushThreadPersist(updated, persistError);
+      }
+      setThreads((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, title: nextTitle } : item,
+        ),
+      );
+    },
+    [persistError],
+  );
+
   const startNew = () => {
     if (pending) return;
     const id = threadIdRef.current;
@@ -157,6 +178,7 @@ export function AiPanel() {
     threadIdRef.current = null;
     setThreadId(null);
     setMessages([]);
+    setEditingTitle(false);
     setViewKey(crypto.randomUUID());
   };
 
@@ -180,76 +202,153 @@ export function AiPanel() {
       });
   };
 
-  const currentTitle =
-    threads.find((thread) => thread.id === threadId)?.title ?? "";
+  const currentSummary = threads.find((thread) => thread.id === threadId);
+  const currentTitle = currentSummary?.title ?? "";
+
+  const startRename = () => {
+    if (!threadId || pending) return;
+    setTitleDraft(currentTitle);
+    setEditingTitle(true);
+  };
+
+  const commitRename = async () => {
+    if (skipTitleSaveRef.current) {
+      skipTitleSaveRef.current = false;
+      return;
+    }
+    setEditingTitle(false);
+    const id = threadIdRef.current;
+    if (!id) return;
+    const nextTitle = sanitizeThreadTitle(titleDraft);
+    if (!nextTitle || nextTitle === currentTitle) return;
+
+    manualTitled.current.add(id);
+    const cached = threadCache.current.get(id);
+    if (cached) {
+      const updated = { ...cached, title: nextTitle };
+      threadCache.current.set(id, updated);
+    }
+    setThreads((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, title: nextTitle } : item,
+      ),
+    );
+    try {
+      await renameRemoteThread(id, nextTitle);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "标题暂时改不了");
+    }
+  };
+
+  const removeThread = async (target: AiThreadSummary) => {
+    if (pending) return;
+    const ok = await confirmDialog({
+      title: "删除对话",
+      description: `「${target.title}」会被删除，此操作不可撤销。`,
+      confirmLabel: "删除",
+      destructive: true,
+    });
+    if (!ok) return;
+
+    try {
+      await deleteRemoteThread(target.id);
+      threadCache.current.delete(target.id);
+      manualTitled.current.delete(target.id);
+      setThreads((current) => current.filter((item) => item.id !== target.id));
+      if (threadIdRef.current === target.id) {
+        threadIdRef.current = null;
+        setThreadId(null);
+        setMessages([]);
+        setEditingTitle(false);
+        setViewKey(crypto.randomUUID());
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "对话暂时删不掉");
+    }
+  };
 
   return (
     <div data-testid="ai-panel" className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="flex h-8 shrink-0 items-center gap-1 border-b border-slate-100 px-1.5">
-        <span className="min-w-0 flex-1 truncate px-1 text-xs font-medium text-slate-800">
-          {currentTitle || "AI"}
-        </span>
-        {mode ? (
-          <span className="shrink-0 text-[11px] text-slate-400">
-            {modeLabel(mode)}
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-slate-100 px-2">
+        {editingTitle ? (
+          <input
+            value={titleDraft}
+            maxLength={AI_THREAD_TITLE_MAX}
+            autoFocus
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onBlur={() => void commitRename()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.currentTarget.blur();
+              }
+              if (event.key === "Escape") {
+                skipTitleSaveRef.current = true;
+                setEditingTitle(false);
+              }
+            }}
+            className="h-6 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-900 outline-none focus:border-slate-500"
+          />
+        ) : threadId ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={startRename}
+            title="点击重命名对话"
+            className="group/title flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-slate-100 disabled:pointer-events-none cursor-pointer"
+          >
+            <span className="min-w-0 truncate text-xs font-medium text-slate-800">
+              {currentTitle || "新对话"}
+            </span>
+            <Pencil className="size-3 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover/title:opacity-100" />
+          </button>
+        ) : (
+          <span className="min-w-0 flex-1 truncate px-1.5 text-xs font-medium text-slate-800">
+            AI 助手
           </span>
+        )}
+
+        {currentSummary && !editingTitle ? (
+          <button
+            type="button"
+            aria-label="删除当前对话"
+            title="删除当前对话"
+            disabled={pending}
+            className="inline-flex size-6 items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+            onClick={() => void removeThread(currentSummary)}
+          >
+            <Trash2 className="size-3.5" />
+          </button>
         ) : null}
+
         <button
           type="button"
           aria-label="新对话"
           title="新对话"
           data-testid="ai-new-chat"
-          disabled={!mode || pending}
-          className="inline-flex size-6 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-40"
+          disabled={pending}
+          className="inline-flex size-6 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
           onClick={startNew}
         >
           <Plus className="size-3.5" />
         </button>
+
         <AiChatMenu
-          mode={mode}
           pending={pending}
           threads={threads}
           activeId={threadId}
-          onMode={choose}
           onOpenThread={openThread}
+          onDeleteThread={(thread) => void removeThread(thread)}
         />
       </div>
 
-      {mode ? (
-        <AiChat
-          key={viewKey}
-          mode={mode}
-          messages={messages}
-          pending={pending}
-          onMessages={commit}
-          onPending={setPending}
-        />
-      ) : ready ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8">
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            data-testid="ai-byok"
-            onClick={() => {
-              choose("byok");
-              openSettings();
-            }}
-          >
-            BYOK
-          </Button>
-          <Button
-            type="button"
-            className="w-full"
-            data-testid="ai-direct"
-            onClick={() => choose("platform")}
-          >
-            账号额度
-          </Button>
-        </div>
-      ) : (
-        <div className="flex-1" />
-      )}
+      <AiChat
+        key={viewKey}
+        messages={messages}
+        pending={pending}
+        onMessages={commit}
+        onPending={setPending}
+        onTitleGenerated={handleTitleGenerated}
+      />
     </div>
   );
 }

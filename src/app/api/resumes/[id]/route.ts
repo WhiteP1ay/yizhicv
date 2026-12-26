@@ -1,6 +1,7 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { parseResumeDocument } from "@/lib/shared/resume-document";
 import { withApiAuth } from "@/server/api-auth";
+import { readJsonObject } from "@/server/request-json";
 import {
   ResumeError,
   readResume,
@@ -35,7 +36,7 @@ export const GET = withApiAuth<IdParams>(async (_request, user, { params }) => {
 
 export const PUT = withApiAuth<IdParams>(async (request, user, { params }) => {
   const { id } = await params;
-  const body: { resume?: unknown } = await request.json().catch(() => ({}));
+  const body = await readJsonObject(request);
   const resume = parseResumeDocument(body.resume);
   if (!resume || resume.metadata.id !== id) {
     return NextResponse.json({ message: "简历格式不正确" }, { status: 400 });

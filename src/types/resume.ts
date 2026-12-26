@@ -8,6 +8,9 @@ export const resumeSectionSchema = z.object({
 });
 export type ResumeSection = z.infer<typeof resumeSectionSchema>;
 
+export const SIDEBAR_MIN_WIDTH = 120;
+export const SIDEBAR_MAX_WIDTH = 400;
+
 export const columnDividerStyleSchema = z.enum(["solid", "dashed"]);
 export type ColumnDividerStyle = z.infer<typeof columnDividerStyleSchema>;
 
@@ -15,7 +18,7 @@ export const columnDividerLengthSchema = z.enum(["content", "full"]);
 export type ColumnDividerLength = z.infer<typeof columnDividerLengthSchema>;
 
 export const resumeLayoutSchema = z.object({
-  sidebarWidth: z.number().min(0).max(400).default(260),
+  sidebarWidth: z.number().min(0).max(SIDEBAR_MAX_WIDTH).default(260),
   dividerWidth: z.number().min(0).max(6).default(1),
   dividerColor: z.string().default("#e2e8f0"),
   dividerStyle: columnDividerStyleSchema.default("solid"),

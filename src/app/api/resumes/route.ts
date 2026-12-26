@@ -1,6 +1,10 @@
-import { type NextRequest, NextResponse } from "next/server";
-import { parseResumeDocument } from "@/lib/shared/resume-document";
+import { NextResponse } from "next/server";
+import {
+  parseResumeDocument,
+  RESUME_LIMIT,
+} from "@/lib/shared/resume-document";
 import { withApiAuth } from "@/server/api-auth";
+import { readJsonObject } from "@/server/request-json";
 import { importResumes, listResumes, ResumeError } from "@/server/resumes";
 import type { YizhiResume } from "@/types/resume";
 
@@ -24,8 +28,8 @@ export const GET = withApiAuth(async (_request, user) => {
 });
 
 export const POST = withApiAuth(async (request, user) => {
-  const body: { resumes?: unknown } = await request.json().catch(() => ({}));
-  if (!Array.isArray(body.resumes)) {
+  const body = await readJsonObject(request);
+  if (!Array.isArray(body.resumes) || body.resumes.length > RESUME_LIMIT) {
     return NextResponse.json({ message: "简历格式不正确" }, { status: 400 });
   }
   const resumes: YizhiResume[] = [];

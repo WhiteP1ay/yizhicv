@@ -9,7 +9,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useResumeStore } from "@/store/resume";
-import { defaultResume, type YizhiResume } from "@/types/resume";
+import {
+  defaultResume,
+  type YizhiResume,
+  yizhiResumeSchema,
+} from "@/types/resume";
 
 export const JsonEditorPanel: React.FC = () => {
   const { resume, importResume } = useResumeStore();
@@ -53,111 +57,38 @@ export const JsonEditorPanel: React.FC = () => {
   // 执行核心同步：将当前 JSON 应用到 Zustand Store 画布
   const handleSync = useCallback(() => {
     try {
-      const parsed = JSON.parse(code) as Partial<YizhiResume>;
-
-      // 1. 根节点有效性校验
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      const raw = JSON.parse(code) as Partial<YizhiResume>;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
         setError("JSON 根节点必须是一个有效的配置对象");
         return;
       }
 
-      // 2. 校验 sections 数组
-      if (!parsed.sections || !Array.isArray(parsed.sections)) {
-        setError("缺少必要的 sections 数组配置");
-        return;
-      }
-
-      // 3. 校验 metadata 配置
-      if (!parsed.metadata || typeof parsed.metadata !== "object") {
-        setError("缺少必要的 metadata 描述信息");
-        return;
-      }
-
-      // 4. 组装具备完备保底的 YizhiResume 对象，确保系统鲁棒性（严格使用 settings 与 isRightPanelCollapsed）
-      const rawSettings = (parsed.settings || {}) as Partial<
-        YizhiResume["settings"]
-      >;
-
-      const fullResume: YizhiResume = {
+      const parsed = yizhiResumeSchema.safeParse({
         version: "2.0.0",
-        ...parsed,
+        ...raw,
         metadata: {
-          ...parsed.metadata,
-          id: parsed.metadata.id || `cv_${nanoid(8)}`,
-          title: parsed.metadata.title || "未命名",
-          createdAt: parsed.metadata.createdAt || new Date().toISOString(),
+          ...resume.metadata,
+          ...raw.metadata,
+          id: resume.metadata.id,
           updatedAt: new Date().toISOString(),
-          language: parsed.metadata.language || "zh",
         },
-        layout: {
-          sidebarWidth:
-            typeof parsed.layout?.sidebarWidth === "number"
-              ? parsed.layout.sidebarWidth
-              : defaultResume.layout.sidebarWidth,
-          dividerWidth:
-            typeof parsed.layout?.dividerWidth === "number"
-              ? Math.max(0, Math.min(6, parsed.layout.dividerWidth))
-              : defaultResume.layout.dividerWidth,
-          dividerColor:
-            typeof parsed.layout?.dividerColor === "string" &&
-            parsed.layout.dividerColor.trim()
-              ? parsed.layout.dividerColor
-              : defaultResume.layout.dividerColor,
-          dividerStyle:
-            parsed.layout?.dividerStyle === "dashed"
-              ? "dashed"
-              : defaultResume.layout.dividerStyle,
-          dividerLength:
-            parsed.layout?.dividerLength === "full"
-              ? "full"
-              : defaultResume.layout.dividerLength,
-        },
-        settings: {
-          ...defaultResume.settings,
-          ...rawSettings,
-          rightPanelWidth:
-            typeof rawSettings.rightPanelWidth === "number"
-              ? rawSettings.rightPanelWidth
-              : defaultResume.settings.rightPanelWidth,
-          isRightPanelCollapsed:
-            typeof rawSettings.isRightPanelCollapsed === "boolean"
-              ? rawSettings.isRightPanelCollapsed
-              : defaultResume.settings.isRightPanelCollapsed,
-          previewScale:
-            typeof rawSettings.previewScale === "number"
-              ? rawSettings.previewScale
-              : defaultResume.settings.previewScale,
-          isBlurMode:
-            typeof rawSettings.isBlurMode === "boolean"
-              ? rawSettings.isBlurMode
-              : defaultResume.settings.isBlurMode,
-          showAiContent:
-            typeof rawSettings.showAiContent === "boolean"
-              ? rawSettings.showAiContent
-              : defaultResume.settings.showAiContent,
-          isJsonEditorEnabled:
-            typeof rawSettings.isJsonEditorEnabled === "boolean"
-              ? rawSettings.isJsonEditorEnabled
-              : defaultResume.settings.isJsonEditorEnabled,
-          customColors: Array.isArray(rawSettings.customColors)
-            ? rawSettings.customColors.slice(0, 5)
-            : defaultResume.settings.customColors,
-        },
-        design: {
-          ...defaultResume.design,
-          ...parsed.design,
-        },
-        sections: parsed.sections.map((s) => ({
-          id: s.id || `sec_${nanoid(6)}`,
-          slot: s.slot === "sidebar" ? "sidebar" : "main",
-          visible: s.visible !== false,
-          content: typeof s.content === "string" ? s.content : "",
-        })),
-      };
+        layout: { ...defaultResume.layout, ...raw.layout },
+        settings: { ...defaultResume.settings, ...raw.settings },
+        design: { ...defaultResume.design, ...raw.design },
+        sections: Array.isArray(raw.sections)
+          ? raw.sections.map((section) => ({
+              ...section,
+              id: section?.id || `sec_${nanoid(6)}`,
+            }))
+          : raw.sections,
+      });
 
-      // 彻底清理无用冗余字段
-      delete (fullResume.layout as unknown as Record<string, unknown>)
-        .sidebarPosition;
+      if (!parsed.success) {
+        setError("JSON 结构不符合一纸简历规范，请检查字段类型");
+        return;
+      }
+
+      const fullResume = parsed.data;
 
       // 同步提交到 Zustand 状态机
       importResume(fullResume);
@@ -184,7 +115,7 @@ export const JsonEditorPanel: React.FC = () => {
         setError("JSON 语法解析失败，请检查逗号、引号或闭合括号");
       }
     }
-  }, [code, importResume]);
+  }, [code, importResume, resume.metadata]);
 
   const handleSyncRef = useRef(handleSync);
   handleSyncRef.current = handleSync;

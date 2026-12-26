@@ -1,4 +1,8 @@
 import {
+  sanitizeCustomCss,
+  sanitizeResumeHtml,
+} from "@/lib/shared/sanitize-html";
+import {
   defaultResume,
   type YizhiResume,
   yizhiResumeSchema,
@@ -35,7 +39,7 @@ export function isResumeId(id: string) {
 function sectionHtml(resume: YizhiResume, slot: "main" | "sidebar") {
   return resume.sections
     .filter((section) => section.visible && section.slot === slot)
-    .map((section) => section.content)
+    .map((section) => sanitizeResumeHtml(section.content))
     .join("");
 }
 
@@ -96,6 +100,14 @@ export function parseResumeDocument(value: unknown): YizhiResume | null {
       title,
       createdAt: new Date(created).toISOString(),
       updatedAt: new Date(updated).toISOString(),
+    },
+    sections: parsed.data.sections.map((section) => ({
+      ...section,
+      content: sanitizeResumeHtml(section.content),
+    })),
+    design: {
+      ...parsed.data.design,
+      customCss: sanitizeCustomCss(parsed.data.design.customCss),
     },
   };
 }

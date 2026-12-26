@@ -54,32 +54,38 @@ export async function verifyCaptcha(
     return { ok: false, message: "请输入图形验证码", refresh: false };
   }
 
-  const [row] = await db
-    .select()
-    .from(captchas)
-    .where(eq(captchas.id, id))
-    .limit(1);
-  if (!row || row.expiresAt.getTime() <= Date.now()) {
-    if (row) {
-      await db.delete(captchas).where(eq(captchas.id, row.id));
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(captchas)
+      .where(eq(captchas.id, id))
+      .for("update")
+      .limit(1);
+    if (!row || row.expiresAt.getTime() <= Date.now()) {
+      if (row) {
+        await tx.delete(captchas).where(eq(captchas.id, row.id));
+      }
+      return {
+        ok: false,
+        message: "图形验证码已过期，请换一张",
+        refresh: true,
+      };
     }
-    return {
-      ok: false,
-      message: "图形验证码已过期，请换一张",
-      refresh: true,
-    };
-  }
 
-  if (!tokensMatch(hashToken(normalized), row.codeHash)) {
-    const attempts = row.attempts + 1;
-    if (attempts >= MAX_ATTEMPTS) {
-      await db.delete(captchas).where(eq(captchas.id, row.id));
-      return { ok: false, message: "错误次数过多，请换一张", refresh: true };
+    if (!tokensMatch(hashToken(normalized), row.codeHash)) {
+      const attempts = row.attempts + 1;
+      if (attempts >= MAX_ATTEMPTS) {
+        await tx.delete(captchas).where(eq(captchas.id, row.id));
+        return { ok: false, message: "错误次数过多，请换一张", refresh: true };
+      }
+      await tx
+        .update(captchas)
+        .set({ attempts })
+        .where(eq(captchas.id, row.id));
+      return { ok: false, message: "图形验证码不正确", refresh: false };
     }
-    await db.update(captchas).set({ attempts }).where(eq(captchas.id, row.id));
-    return { ok: false, message: "图形验证码不正确", refresh: false };
-  }
 
-  await db.delete(captchas).where(eq(captchas.id, row.id));
-  return { ok: true };
+    await tx.delete(captchas).where(eq(captchas.id, row.id));
+    return { ok: true };
+  });
 }

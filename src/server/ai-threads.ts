@@ -7,11 +7,11 @@ import {
   type AiChatTurn,
   type AiThread,
   type AiThreadSummary,
+  aiThreadSchema,
+  sanitizeThreadTitle,
   titleFromMessages,
 } from "@/lib/shared/ai-threads";
 
-const MAX_MESSAGES = 80;
-const MAX_MESSAGE_CHARS = 8000;
 const THREAD_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,56 +26,17 @@ export class AiThreadError extends Error {
   }
 }
 
-function parseTurn(value: unknown): AiChatTurn | null {
-  if (!value || typeof value !== "object") return null;
-  const turn = value as Partial<AiChatTurn>;
-  if (typeof turn.id !== "string" || !THREAD_ID.test(turn.id)) return null;
-  if (turn.role !== "user" && turn.role !== "assistant") return null;
-  if (typeof turn.content !== "string") return null;
-  const content = turn.content.trim();
-  if (!content || content.length > MAX_MESSAGE_CHARS) return null;
-  return { id: turn.id, role: turn.role, content };
-}
-
 export function parseStoredThread(value: unknown): AiThread | null {
-  if (!value || typeof value !== "object") return null;
-  const row = value as Partial<AiThread>;
-  if (typeof row.id !== "string" || !THREAD_ID.test(row.id)) return null;
-  if (!Array.isArray(row.messages) || row.messages.length > MAX_MESSAGES) {
-    return null;
-  }
-  const turns: AiChatTurn[] = [];
-  for (const item of row.messages) {
-    const turn = parseTurn(item);
-    if (!turn) return null;
-    turns.push(turn);
-  }
-  if (turns.length === 0) return null;
-  const updatedAt =
-    typeof row.updatedAt === "number" && Number.isFinite(row.updatedAt)
-      ? row.updatedAt
-      : Date.now();
+  const parsed = aiThreadSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const { id, title, updatedAt, messages } = parsed.data;
+  const customTitle = title ? sanitizeThreadTitle(title) : "";
   return {
-    id: row.id,
-    title: titleFromMessages(turns),
-    updatedAt,
-    messages: turns,
+    id,
+    title: customTitle || titleFromMessages(messages),
+    updatedAt: updatedAt ?? Date.now(),
+    messages,
   };
-}
-
-function fromRow(row: {
-  id: string;
-  title: string;
-  messages: unknown;
-  updatedAt: Date;
-}): AiThread | null {
-  const thread = parseStoredThread({
-    id: row.id,
-    title: row.title,
-    messages: row.messages,
-    updatedAt: row.updatedAt.getTime(),
-  });
-  return thread;
 }
 
 async function pruneThreads(tx: Tx, userId: string) {
@@ -112,7 +73,7 @@ async function writeThread(tx: Tx, userId: string, thread: AiThread) {
   if (existing && existing.updatedAt.getTime() > thread.updatedAt) return;
 
   const updatedAt = new Date(thread.updatedAt);
-  await tx
+  const written = await tx
     .insert(aiThreads)
     .values({
       id: thread.id,
@@ -128,7 +89,12 @@ async function writeThread(tx: Tx, userId: string, thread: AiThread) {
         messages: thread.messages,
         updatedAt,
       },
-    });
+      setWhere: eq(aiThreads.userId, userId),
+    })
+    .returning({ id: aiThreads.id });
+  if (written.length === 0) {
+    throw new AiThreadError("找不到这段对话", 404);
+  }
 }
 
 export async function listAiThreads(
@@ -151,7 +117,10 @@ export async function listAiThreads(
   }));
 }
 
-export async function readAiThread(userId: string, id: string) {
+export async function readAiThread(
+  userId: string,
+  id: string,
+): Promise<AiThread | null> {
   if (!THREAD_ID.test(id)) return null;
   const [row] = await db
     .select({
@@ -164,7 +133,12 @@ export async function readAiThread(userId: string, id: string) {
     .where(and(eq(aiThreads.id, id), eq(aiThreads.userId, userId)))
     .limit(1);
   if (!row) return null;
-  return fromRow(row);
+  return {
+    id: row.id,
+    title: row.title,
+    updatedAt: row.updatedAt.getTime(),
+    messages: Array.isArray(row.messages) ? (row.messages as AiChatTurn[]) : [],
+  };
 }
 
 export async function saveAiThread(userId: string, thread: AiThread) {
@@ -182,4 +156,40 @@ export async function importAiThreads(userId: string, threads: AiThread[]) {
     }
     await pruneThreads(tx, userId);
   });
+}
+
+export async function renameAiThread(
+  userId: string,
+  id: string,
+  rawTitle: string,
+) {
+  if (!THREAD_ID.test(id)) {
+    throw new AiThreadError("找不到这段对话", 404);
+  }
+  const title = sanitizeThreadTitle(rawTitle);
+  if (!title) {
+    throw new AiThreadError("标题不能为空", 400);
+  }
+  const updated = await db
+    .update(aiThreads)
+    .set({ title, updatedAt: new Date() })
+    .where(and(eq(aiThreads.id, id), eq(aiThreads.userId, userId)))
+    .returning({ id: aiThreads.id, title: aiThreads.title });
+  if (updated.length === 0) {
+    throw new AiThreadError("找不到这段对话", 404);
+  }
+  return updated[0];
+}
+
+export async function deleteAiThread(userId: string, id: string) {
+  if (!THREAD_ID.test(id)) {
+    throw new AiThreadError("找不到这段对话", 404);
+  }
+  const deleted = await db
+    .delete(aiThreads)
+    .where(and(eq(aiThreads.id, id), eq(aiThreads.userId, userId)))
+    .returning({ id: aiThreads.id });
+  if (deleted.length === 0) {
+    throw new AiThreadError("找不到这段对话", 404);
+  }
 }

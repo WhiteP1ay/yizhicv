@@ -4,7 +4,6 @@ import { and, desc, eq, notInArray } from "drizzle-orm";
 import { db, resumes } from "@/db";
 import {
   isResumeId,
-  parseResumeDocument,
   RESUME_LIMIT,
   type ResumeSummary,
   resumePreviewHtml,
@@ -29,11 +28,11 @@ function summaryOf(row: {
   createdAt: Date;
   updatedAt: Date;
 }): ResumeSummary {
-  const resume = parseResumeDocument(row.document);
+  const resume = row.document as YizhiResume | null;
   return {
     id: row.id,
     title: row.title,
-    preview: resume
+    preview: resume?.design
       ? {
           html: resumePreviewHtml(resume),
           pagePadding: resume.design.pagePadding,
@@ -42,7 +41,7 @@ function summaryOf(row: {
           fontFamily: resume.design.fontFamily,
           themeColor: resume.design.themeColor,
           sectionGap: resume.design.sectionGap,
-          blur: resume.settings.isBlurMode,
+          blur: Boolean(resume.settings?.isBlurMode),
         }
       : {
           html: "",
@@ -93,7 +92,7 @@ async function writeResume(tx: Tx, userId: string, resume: YizhiResume) {
   const updatedAt = new Date(resume.metadata.updatedAt);
   if (existing && existing.updatedAt.getTime() > updatedAt.getTime()) return;
 
-  await tx
+  const written = await tx
     .insert(resumes)
     .values({
       id: resume.metadata.id,
@@ -110,7 +109,12 @@ async function writeResume(tx: Tx, userId: string, resume: YizhiResume) {
         document: resume,
         updatedAt,
       },
-    });
+      setWhere: eq(resumes.userId, userId),
+    })
+    .returning({ id: resumes.id });
+  if (written.length === 0) {
+    throw new ResumeError("找不到这份简历", 404);
+  }
 }
 
 export async function listResumes(userId: string): Promise<ResumeSummary[]> {
@@ -143,8 +147,7 @@ export async function readResume(userId: string, id: string) {
     .where(and(eq(resumes.id, id), eq(resumes.userId, userId)))
     .limit(1);
   if (!row) return null;
-  const resume = parseResumeDocument(row.document);
-  if (!resume) throw new ResumeError("这份简历读不出来", 500);
+  const resume = row.document as YizhiResume;
   return {
     ...resume,
     metadata: {

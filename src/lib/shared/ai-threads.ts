@@ -1,12 +1,45 @@
+import { z } from "zod";
+
 export const AI_THREAD_LIMIT = 80;
-
 export const AI_THREAD_PAGE = 10;
+export const AI_THREAD_TITLE_MAX = 40;
+export const AI_MAX_MESSAGES = 80;
+export const AI_MAX_MESSAGE_CHARS = 8000;
+export const AI_MAX_FILES_PER_MESSAGE = 5;
 
-export type AiChatTurn = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-};
+export const aiFileAttachmentSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  filename: z
+    .string()
+    .trim()
+    .transform((value) => (value ? value.slice(0, 120) : "附件")),
+});
+export type AiFileAttachment = z.infer<typeof aiFileAttachmentSchema>;
+
+export const aiChatTurnSchema = z
+  .object({
+    id: z.uuid(),
+    role: z.enum(["user", "assistant"]),
+    content: z.string().trim().max(AI_MAX_MESSAGE_CHARS),
+    reasoning: z
+      .string()
+      .trim()
+      .max(AI_MAX_MESSAGE_CHARS * 2)
+      .optional(),
+    files: z
+      .array(aiFileAttachmentSchema)
+      .max(AI_MAX_FILES_PER_MESSAGE)
+      .optional(),
+  })
+  .refine((turn) => turn.content.length > 0 || (turn.files?.length ?? 0) > 0);
+export type AiChatTurn = z.infer<typeof aiChatTurnSchema>;
+
+export const aiThreadSchema = z.object({
+  id: z.uuid(),
+  title: z.string().optional(),
+  updatedAt: z.number().finite().optional(),
+  messages: z.array(aiChatTurnSchema).min(1).max(AI_MAX_MESSAGES),
+});
 
 export type AiThread = {
   id: string;
@@ -20,6 +53,10 @@ export type AiThreadSummary = {
   title: string;
   updatedAt: number;
 };
+
+export function sanitizeThreadTitle(title: string) {
+  return title.replace(/\s+/g, " ").trim().slice(0, AI_THREAD_TITLE_MAX);
+}
 
 export function titleFromMessages(messages: AiChatTurn[]) {
   const text =

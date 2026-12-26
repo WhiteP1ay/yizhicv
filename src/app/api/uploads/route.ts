@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/shared/image-upload";
 import { withApiAuth } from "@/server/api-auth";
+import { readJsonObject } from "@/server/request-json";
 import {
   deleteUserImageByUrl,
   listUserImages,
@@ -8,8 +9,7 @@ import {
 } from "@/server/user-images";
 
 export const POST = withApiAuth(async (request, user) => {
-  const body: { contentType?: unknown; size?: unknown; name?: unknown } =
-    await request.json().catch(() => ({}));
+  const body = await readJsonObject(request);
   const contentType =
     typeof body.contentType === "string" ? body.contentType : "";
   const size = typeof body.size === "number" ? body.size : 0;
@@ -44,7 +44,7 @@ export const POST = withApiAuth(async (request, user) => {
 });
 
 export const DELETE = withApiAuth(async (request, user) => {
-  const body: { src?: unknown } = await request.json().catch(() => ({}));
+  const body = await readJsonObject(request);
   const src = typeof body.src === "string" ? body.src : "";
   if (!src) {
     return NextResponse.json({ message: "缺少图片地址" }, { status: 400 });

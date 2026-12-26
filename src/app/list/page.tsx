@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Pencil, Trash2 } from "lucide-react";
+import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -92,9 +92,19 @@ export default function ResumeListPage() {
     };
   }, [reload, status, user]);
 
+  const [creating, setCreating] = useState(false);
+
   const create = async () => {
-    const resume = await createResume();
-    router.push(`/app/${resume.metadata.id}`);
+    if (creating) return;
+    setCreating(true);
+    try {
+      const resume = await createResume();
+      router.push(`/app/${resume.metadata.id}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "简历暂时建不了");
+    } finally {
+      setCreating(false);
+    }
   };
 
   const remove = async (resume: ResumeSummary) => {
@@ -270,6 +280,23 @@ export default function ResumeListPage() {
                 </div>
               </div>
             ))}
+
+            {/* 新建简历卡片入口 */}
+            <div>
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => void create()}
+                className="group flex aspect-[210/297] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-sm border border-dashed border-slate-300/90 bg-white/50 text-slate-500 transition duration-200 hover:-translate-y-1 hover:border-slate-400 hover:bg-white hover:text-slate-900 hover:shadow-[0_12px_24px_rgba(15,23,42,0.08)] disabled:pointer-events-none disabled:opacity-60"
+              >
+                <span className="flex size-10 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition duration-200 group-hover:bg-slate-900 group-hover:text-white">
+                  <Plus className="size-5" />
+                </span>
+                <span className="text-xs font-medium tracking-tight">
+                  {creating ? "loading" : "新建简历"}
+                </span>
+              </button>
+            </div>
           </div>
           )}
         </main>

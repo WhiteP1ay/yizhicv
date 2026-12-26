@@ -1,5 +1,10 @@
-import { type NextRequest, NextResponse } from "next/server";
-import { parseInlineByok } from "@/lib/shared/ai-providers";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import {
+  AI_MAX_FILES_PER_MESSAGE,
+  AI_MAX_MESSAGE_CHARS,
+  aiFileAttachmentSchema,
+} from "@/lib/shared/ai-threads";
 import {
   beginDirectUse,
   releaseDirectUse,
@@ -7,89 +12,103 @@ import {
 } from "@/server/ai-ledger";
 import {
   estimatePromptTokens,
-  MAX_OUTPUT_TOKENS,
   type TokenPrices,
+  type TokenUsage,
 } from "@/server/ai-pricing";
 import { withApiAuth } from "@/server/api-auth";
-import { ByokStoreError, readByokSecret } from "@/server/byok-store";
 import {
-  platformUsage,
+  DeepSeekApiError,
+  type DeepSeekChatInput,
   readPlatformKey,
-  streamPlatformChat,
+  streamDeepSeekChat,
 } from "@/server/deepseek";
-import { completeByokChat, ProviderRequestError } from "@/server/provider-chat";
+import { readJsonObject } from "@/server/request-json";
 
-type ChatTurn = { role: "user" | "assistant"; content: string };
+const chatMessageSchema = z
+  .object({
+    role: z.enum(["user", "assistant"]),
+    content: z.string().trim().max(AI_MAX_MESSAGE_CHARS),
+    files: z
+      .array(aiFileAttachmentSchema)
+      .max(AI_MAX_FILES_PER_MESSAGE)
+      .optional(),
+  })
+  .refine((turn) => turn.content.length > 0 || (turn.files?.length ?? 0) > 0)
+  .transform(
+    (turn): DeepSeekChatInput => ({
+      role: turn.role,
+      content: turn.content || "请阅读并分析上传的文件。",
+      ...(turn.role === "user" && turn.files?.length
+        ? { files: turn.files }
+        : {}),
+    }),
+  );
 
-function parseMessages(value: unknown): ChatTurn[] | null {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 40) {
-    return null;
-  }
-  const messages: ChatTurn[] = [];
-  let chars = 0;
-  for (const item of value) {
-    if (!item || typeof item !== "object") return null;
-    const role = (item as { role?: unknown }).role;
-    const content = (item as { content?: unknown }).content;
-    if (role !== "user" && role !== "assistant") return null;
-    if (typeof content !== "string") return null;
-    const trimmed = content.trim();
-    if (!trimmed || trimmed.length > 4000) return null;
-    chars += trimmed.length;
-    if (chars > 24_000) return null;
-    messages.push({ role, content: trimmed });
-  }
-  if (messages[messages.length - 1]?.role !== "user") return null;
-  return messages;
-}
+const chatRequestSchema = z.object({
+  messages: z
+    .array(chatMessageSchema)
+    .min(1)
+    .max(40)
+    .refine((list) => list[list.length - 1]?.role === "user"),
+  thinking: z.boolean().default(false),
+  webSearch: z.boolean().default(false),
+  readUrl: z.boolean().default(true),
+  generateTitle: z.boolean().default(false),
+});
 
-function isTimeout(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  if ("name" in error && error.name === "TimeoutError") return true;
-  if ("cause" in error) return isTimeout(error.cause);
-  return false;
-}
-
-function failureMessage(error: unknown, mode: "platform" | "byok") {
-  if (
-    mode === "byok" &&
-    error instanceof ProviderRequestError &&
-    (error.status === 401 || error.status === 403)
-  ) {
-    return { status: 400, message: "API key 无效" };
+function failureMessage(error: unknown): { status: number; message: string } {
+  if (error instanceof DeepSeekApiError) {
+    if (error.status === 401 || error.status === 403) {
+      return { status: 503, message: "模型服务鉴权异常" };
+    }
+    if (error.status === 429) {
+      return { status: 429, message: "请求太频繁，稍后再试" };
+    }
+    if (error.status === 400) {
+      return { status: 400, message: error.message || "请求参数不支持" };
+    }
+    return { status: 502, message: "模型请求失败，请稍后重试" };
   }
-  if (error instanceof ByokStoreError) {
-    return { status: error.status, message: error.message };
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return { status: 504, message: "请求超时，请稍后重试" };
   }
-  if (isTimeout(error)) {
-    return { status: 504, message: "模型响应超时" };
-  }
-  return { status: 502, message: "模型暂时不可用" };
+  return { status: 502, message: "模型请求失败，请稍后重试" };
 }
 
 type PlatformEvent =
+  | { type: "reasoning"; text: string }
   | { type: "delta"; text: string }
-  | { type: "done"; message: string; balancePicoCny: string }
+  | {
+      type: "done";
+      message: string;
+      reasoning?: string;
+      title?: string;
+      balancePicoCny: string;
+    }
   | { type: "error"; message: string };
 
 function platformStreamResponse(options: {
   userId: string;
   requestId: string;
   apiKey: string;
-  messages: ChatTurn[];
+  messages: DeepSeekChatInput[];
+  estimatedInputTokens: number;
   maxTokens: number;
   prices: TokenPrices;
+  thinking: boolean;
+  webSearch: boolean;
+  readUrl: boolean;
+  generateTitle: boolean;
   abortSignal: AbortSignal;
   onCancel: () => void;
 }) {
-  const result = streamPlatformChat({
-    apiKey: options.apiKey,
-    messages: options.messages,
-    maxTokens: options.maxTokens,
-    abortSignal: options.abortSignal,
-  });
   const encoder = new TextEncoder();
   let finished = false;
+  let emittedText = "";
+  let emittedReasoning = "";
+  let generatedTitle: string | undefined;
+  let reportedUsage: TokenUsage | null = null;
+
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: PlatformEvent) => {
@@ -97,28 +116,77 @@ function platformStreamResponse(options: {
           encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
         );
       };
+
       try {
-        for await (const delta of result.textStream) {
-          if (delta) send({ type: "delta", text: delta });
+        for await (const chunk of streamDeepSeekChat({
+          apiKey: options.apiKey,
+          messages: options.messages,
+          maxTokens: options.maxTokens,
+          thinking: options.thinking,
+          webSearch: options.webSearch,
+          readUrl: options.readUrl,
+          generateTitle: options.generateTitle,
+          abortSignal: options.abortSignal,
+        })) {
+          if (chunk.type === "reasoning") {
+            emittedReasoning += chunk.text;
+            send({ type: "reasoning", text: chunk.text });
+          } else if (chunk.type === "delta") {
+            emittedText += chunk.text;
+            send({ type: "delta", text: chunk.text });
+          } else if (chunk.type === "title") {
+            generatedTitle = chunk.title;
+          } else if (chunk.type === "usage") {
+            reportedUsage = chunk.usage;
+          }
         }
-        const [text, usage] = await Promise.all([result.text, result.usage]);
+
+        const totalEmittedChars = emittedText.length + emittedReasoning.length;
+        const usage: TokenUsage = reportedUsage ?? {
+          prompt_tokens: options.estimatedInputTokens,
+          prompt_cache_miss_tokens: options.estimatedInputTokens,
+          prompt_cache_hit_tokens: 0,
+          completion_tokens: Math.max(1, Math.ceil(totalEmittedChars / 2)),
+        };
+
         const settled = await settleDirectUse({
           userId: options.userId,
           requestId: options.requestId,
-          usage: platformUsage(usage),
+          usage,
           prices: options.prices,
         });
         finished = true;
         send({
           type: "done",
-          message: text,
+          message: emittedText,
+          ...(emittedReasoning ? { reasoning: emittedReasoning } : {}),
+          ...(generatedTitle ? { title: generatedTitle } : {}),
           balancePicoCny: settled.balancePicoCny.toString(),
         });
         controller.close();
       } catch (error) {
         if (!finished) {
+          const totalEmittedChars =
+            emittedText.length + emittedReasoning.length;
           try {
-            await releaseDirectUse(options.userId, options.requestId);
+            if (totalEmittedChars > 0) {
+              await settleDirectUse({
+                userId: options.userId,
+                requestId: options.requestId,
+                usage: reportedUsage ?? {
+                  prompt_tokens: options.estimatedInputTokens,
+                  prompt_cache_miss_tokens: options.estimatedInputTokens,
+                  prompt_cache_hit_tokens: 0,
+                  completion_tokens: Math.max(
+                    1,
+                    Math.ceil(totalEmittedChars / 2),
+                  ),
+                },
+                prices: options.prices,
+              });
+            } else {
+              await releaseDirectUse(options.userId, options.requestId);
+            }
           } catch {
             // 预扣过期后，由之后的请求退回余额。
           }
@@ -131,12 +199,12 @@ function platformStreamResponse(options: {
           }
           return;
         }
-        const failure = failureMessage(error, "platform");
+        const failure = failureMessage(error);
         try {
           send({ type: "error", message: failure.message });
           controller.close();
         } catch {
-          // 客户端已经断开。
+          // 流已经关闭。
         }
       }
     },
@@ -144,6 +212,7 @@ function platformStreamResponse(options: {
       options.onCancel();
     },
   });
+
   return new Response(stream, {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -154,103 +223,71 @@ function platformStreamResponse(options: {
 }
 
 export const POST = withApiAuth(async (request, user) => {
-  const body: { mode?: unknown; messages?: unknown; byok?: unknown } =
-    await request.json().catch(() => ({}));
-  const mode =
-    body.mode === "platform" || body.mode === "byok" ? body.mode : null;
-  const messages = parseMessages(body.messages);
-  if (!mode || !messages) {
+  const parsed = chatRequestSchema.safeParse(await readJsonObject(request));
+  if (!parsed.success) {
     return NextResponse.json({ message: "消息格式不正确" }, { status: 400 });
   }
 
-  if (mode === "byok") {
-    const inline = parseInlineByok(body.byok);
-    if (inline && "error" in inline) {
-      return NextResponse.json({ message: inline.error }, { status: 400 });
-    }
-    try {
-      const saved = inline ?? (await readByokSecret(user.id));
-      if (!saved) {
-        return NextResponse.json(
-          { message: "请先配置 API key" },
-          { status: 400 },
-        );
-      }
-      if (!saved.model) {
-        return NextResponse.json(
-          { message: "请先获取并选择模型" },
-          { status: 400 },
-        );
-      }
-      const result = await completeByokChat({
-        provider: saved.provider,
-        model: saved.model,
-        apiKey: saved.apiKey,
-        messages,
-        maxTokens: MAX_OUTPUT_TOKENS,
-      });
-      return NextResponse.json({ message: result.text });
-    } catch (error) {
-      const failure = failureMessage(error, "byok");
-      return NextResponse.json(
-        { message: failure.message },
-        { status: failure.status },
-      );
-    }
+  const { messages, thinking, webSearch, readUrl, generateTitle } = parsed.data;
+
+  const apiKey = readPlatformKey();
+  if (!apiKey) {
+    return NextResponse.json({ message: "模型服务未就绪" }, { status: 503 });
   }
 
-  {
-    const apiKey = readPlatformKey();
-    if (!apiKey) {
-      return NextResponse.json({ message: "模型服务未就绪" }, { status: 503 });
-    }
+  const requestId = crypto.randomUUID();
+  const estimatedInputTokens = estimatePromptTokens(
+    messages.map((m) => ({ role: m.role, content: m.content })),
+  );
+  const started = await beginDirectUse({
+    userId: user.id,
+    requestId,
+    estimatedInputTokens,
+  });
+  if (!started.ok) {
+    return NextResponse.json(
+      {
+        message: "账号赠送额度已用完",
+        balancePicoCny: started.balancePicoCny.toString(),
+      },
+      { status: 402 },
+    );
+  }
 
-    const requestId = crypto.randomUUID();
-    const started = await beginDirectUse({
+  const abort = new AbortController();
+  const abortFromRequest = () => abort.abort(request.signal.reason);
+  if (request.signal.aborted) abortFromRequest();
+  else
+    request.signal.addEventListener("abort", abortFromRequest, {
+      once: true,
+    });
+
+  try {
+    return platformStreamResponse({
       userId: user.id,
       requestId,
-      estimatedInputTokens: estimatePromptTokens(messages),
+      apiKey,
+      messages,
+      estimatedInputTokens,
+      maxTokens: started.maxTokens,
+      prices: started.prices,
+      thinking,
+      webSearch,
+      readUrl,
+      generateTitle,
+      abortSignal: abort.signal,
+      onCancel: () => abort.abort(),
     });
-    if (!started.ok) {
-      return NextResponse.json(
-        {
-          message: "余额不足，无法再直接使用",
-          balancePicoCny: started.balancePicoCny.toString(),
-        },
-        { status: 402 },
-      );
-    }
-
-    const abort = new AbortController();
-    const abortFromRequest = () => abort.abort(request.signal.reason);
-    if (request.signal.aborted) abortFromRequest();
-    else
-      request.signal.addEventListener("abort", abortFromRequest, {
-        once: true,
-      });
-
+  } catch (error) {
     try {
-      return platformStreamResponse({
-        userId: user.id,
-        requestId,
-        apiKey,
-        messages,
-        maxTokens: started.maxTokens,
-        prices: started.prices,
-        abortSignal: abort.signal,
-        onCancel: () => abort.abort(),
-      });
-    } catch (error) {
-      try {
-        await releaseDirectUse(user.id, requestId);
-      } catch {
-        // 预扣过期后，由之后的请求退回余额。
-      }
-      const failure = failureMessage(error, mode);
-      return NextResponse.json(
-        { message: failure.message },
-        { status: failure.status },
-      );
+      await releaseDirectUse(user.id, requestId);
+    } catch {
+      // 预扣过期后，由之后的请求退回余额。
     }
+    const failure = failureMessage(error);
+    return NextResponse.json(
+      { message: failure.message },
+      { status: failure.status },
+    );
   }
 });

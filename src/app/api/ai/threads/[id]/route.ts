@@ -1,8 +1,24 @@
 import { NextResponse } from "next/server";
-import { readAiThread } from "@/server/ai-threads";
+import {
+  AiThreadError,
+  deleteAiThread,
+  readAiThread,
+  renameAiThread,
+} from "@/server/ai-threads";
 import { withApiAuth } from "@/server/api-auth";
+import { readJsonObject } from "@/server/request-json";
 
 type IdParams = { params: Promise<{ id: string }> };
+
+function failure(error: unknown, fallback: string) {
+  if (error instanceof AiThreadError) {
+    return NextResponse.json(
+      { message: error.message },
+      { status: error.status },
+    );
+  }
+  return NextResponse.json({ message: fallback }, { status: 503 });
+}
 
 export const GET = withApiAuth<IdParams>(async (_request, user, { params }) => {
   const { id } = await params;
@@ -12,7 +28,33 @@ export const GET = withApiAuth<IdParams>(async (_request, user, { params }) => {
       return NextResponse.json({ message: "找不到这段对话" }, { status: 404 });
     }
     return NextResponse.json(thread);
-  } catch {
-    return NextResponse.json({ message: "对话暂时读不出来" }, { status: 503 });
+  } catch (error) {
+    return failure(error, "对话暂时读不出来");
   }
 });
+
+export const PATCH = withApiAuth<IdParams>(
+  async (request, user, { params }) => {
+    const { id } = await params;
+    const body = await readJsonObject(request);
+    const title = typeof body.title === "string" ? body.title : "";
+    try {
+      const updated = await renameAiThread(user.id, id, title);
+      return NextResponse.json(updated);
+    } catch (error) {
+      return failure(error, "标题暂时改不了");
+    }
+  },
+);
+
+export const DELETE = withApiAuth<IdParams>(
+  async (_request, user, { params }) => {
+    const { id } = await params;
+    try {
+      await deleteAiThread(user.id, id);
+      return NextResponse.json({ id });
+    } catch (error) {
+      return failure(error, "对话暂时删不掉");
+    }
+  },
+);

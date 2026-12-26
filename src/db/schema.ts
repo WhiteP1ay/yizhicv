@@ -59,18 +59,22 @@ export const sessions = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index().on(table.userId)],
+  (table) => [index().on(table.userId), index().on(table.expiresAt)],
 );
 
-export const captchas = pgTable("captchas", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  codeHash: text("code_hash").notNull(),
-  attempts: integer("attempts").notNull().default(0),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const captchas = pgTable(
+  "captchas",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index().on(table.expiresAt)],
+);
 
 export const phoneCodeCooldowns = pgTable("phone_code_cooldowns", {
   phone: text("phone").primaryKey(),

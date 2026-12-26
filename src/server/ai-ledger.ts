@@ -14,7 +14,7 @@ import {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const HOLD_TTL_MS = 2 * 60 * 1000;
+const HOLD_TTL_MS = 5 * 60 * 1000;
 const WELCOME_KEY = "welcome";
 
 /**
@@ -161,7 +161,16 @@ export async function settleDirectUse(options: {
       amountPicoCny: -charged,
       idempotencyKey: debitKey,
     });
-    return { balancePicoCny: next, clamped: actual > available };
+    const clamped = actual > available;
+    if (clamped) {
+      console.warn("[ai-ledger] debit clamped", {
+        userId: options.userId,
+        requestId: options.requestId,
+        actual: actual.toString(),
+        charged: charged.toString(),
+      });
+    }
+    return { balancePicoCny: next, clamped };
   });
 }
 

@@ -37,11 +37,18 @@ export function useResumeDocument(resumeId: string) {
           toast.message("已打开本机备份", {
             description: "账号暂时连不上，改完后可保存到云端",
           });
+        } else if (opened.source === "local-newer") {
+          toast.message("已恢复较新的本机改动", {
+            description: "正在自动同步到账号",
+          });
         }
         importResume(opened.resume);
-        markResumeOpened(opened.resume);
+        markResumeOpened(opened.resume, opened.source);
         readyRef.current = true;
         setReady(true);
+        if (opened.source === "local-newer") {
+          schedulePersist(opened.resume);
+        }
       } catch (error) {
         if (cancelled) return;
         toast.error(
