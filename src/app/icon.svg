@@ -1,0 +1,28 @@
+<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sheet" x1="8" y1="3" x2="27" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#090D16" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="#FFFFFF" />
+  <rect
+    x="5.5"
+    y="7"
+    width="16.5"
+    height="20.5"
+    rx="2.6"
+    fill="#94A3B8"
+    fill-opacity="0.38"
+  />
+  <path
+    d="M11.2 4H18.1V9.3C18.1 10.63 19.17 11.7 20.5 11.7H25.8V23.3C25.8 24.79 24.59 26 23.1 26H11.2C9.71 26 8.5 24.79 8.5 23.3V6.7C8.5 5.21 9.71 4 11.2 4Z"
+    fill="url(#sheet)"
+  />
+  <path
+    d="M20.2 4.2L25.6 9.6H21.6C20.83 9.6 20.2 8.97 20.2 8.2V4.2Z"
+    fill="#475569"
+  />
+  <rect x="12" y="16.2" width="8.6" height="1.8" rx="0.9" fill="#FFFFFF" fill-opacity="0.92" />
+  <rect x="12" y="19.9" width="5.2" height="1.8" rx="0.9" fill="#FFFFFF" fill-opacity="0.45" />
+</svg>

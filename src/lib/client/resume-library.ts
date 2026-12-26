@@ -52,7 +52,33 @@ async function waitResumePersistIdle(id: string) {
   }
 }
 
-async function runResumePersist(resume: YizhiResume) {
+export type ResumePersistEvent = {
+  id: string;
+  phase: "saving" | "saved" | "failed";
+  source: "auto" | "manual";
+};
+
+type ResumePersistListener = (event: ResumePersistEvent) => void;
+
+const persistListeners = new Set<ResumePersistListener>();
+
+function emitPersist(event: ResumePersistEvent) {
+  for (const listener of persistListeners) {
+    listener(event);
+  }
+}
+
+export function subscribeResumePersist(listener: ResumePersistListener) {
+  persistListeners.add(listener);
+  return () => {
+    persistListeners.delete(listener);
+  };
+}
+
+async function runResumePersist(
+  resume: YizhiResume,
+  source: "auto" | "manual" = "auto",
+) {
   const id = resume.metadata.id;
   writeLocalResume(resume);
   if (!isResumeDirty(resume)) return true;
@@ -63,19 +89,22 @@ async function runResumePersist(resume: YizhiResume) {
   }
 
   persistInFlight.add(id);
+  emitPersist({ id, phase: "saving", source });
   const snapshot = resumeSnapshot(resume);
   try {
     await saveRemoteResume(resume);
     lastSavedSnapshot.set(id, snapshot);
+    emitPersist({ id, phase: "saved", source });
     return true;
   } catch {
+    emitPersist({ id, phase: "failed", source });
     return false;
   } finally {
     persistInFlight.delete(id);
     const queued = persistQueued.get(id);
     if (queued) {
       persistQueued.delete(id);
-      if (isResumeDirty(queued)) void runResumePersist(queued);
+      if (isResumeDirty(queued)) void runResumePersist(queued, "auto");
     }
   }
 }
@@ -95,7 +124,7 @@ export async function saveResumeNow(resume: YizhiResume): Promise<ResumeSaveOutc
   await waitResumePersistIdle(id);
   if (!isResumeDirty(resume)) return "unchanged";
 
-  const ok = await runResumePersist(resume);
+  const ok = await runResumePersist(resume, "manual");
   return ok ? "saved" : "local-only";
 }
 

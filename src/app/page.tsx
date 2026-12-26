@@ -7,6 +7,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import Link from "next/link";
+import { BrandLogo } from "@/components/layout/brand-logo";
 
 export default function HomePage() {
   return (
@@ -14,9 +15,7 @@ export default function HomePage() {
       {/* 顶部简易导航栏 */}
       <header className="h-14 px-6 md:px-12 border-b border-slate-200/80 bg-white/80 backdrop-blur-md flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-md bg-slate-900 text-white flex items-center justify-center font-bold text-xs tracking-tight shadow-xs">
-            一
-          </div>
+          <BrandLogo className="size-6" />
           <span className="font-bold text-sm tracking-tight text-slate-900">
             一纸简历
           </span>

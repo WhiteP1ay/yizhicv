@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { AuthGate } from "@/components/layout/auth-gate";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { LoginDialog } from "@/components/layout/login-dialog";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -19,6 +20,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { Loading } from "@/components/ui/loading";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import type { ResumeSummary } from "@/lib/shared/resume-document";
 import {
@@ -132,9 +134,7 @@ export default function ResumeListPage() {
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200/80 bg-white/80 px-6 backdrop-blur-md">
         <Link href="/" className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-xs font-bold text-white">
-            一
-          </div>
+          <BrandLogo className="size-6" />
           <span className="text-sm font-bold tracking-tight">一纸简历</span>
         </Link>
         <AccountMenu />
@@ -145,7 +145,7 @@ export default function ResumeListPage() {
           {!ready || resumes.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-xl bg-white">
             {!ready ? (
-              <p className="text-sm text-slate-400">正在读取简历…</p>
+              <Loading />
             ) : (
               <Empty>
                 <EmptyHeader>

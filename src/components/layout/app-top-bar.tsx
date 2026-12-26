@@ -2,6 +2,7 @@
 
 import { SiGithub } from "@icons-pack/react-simple-icons";
 import {
+  Check,
   Code2,
   Download,
   EyeOff,
@@ -23,6 +24,7 @@ import { useRouter } from "next/navigation";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { AccountMenu } from "@/components/layout/account-menu";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -49,7 +51,7 @@ export const AppTopBar: React.FC = () => {
   const [settingsShortcut, setSettingsShortcut] = useState("Ctrl+,");
   const { canUndo, canRedo, undo, redo, undoShortcut, redoShortcut } =
     useResumeHistory();
-  const { save, saving, dirty, saveShortcut } = useResumeSave();
+  const { save, saving, dirty, saveHint, saveShortcut } = useResumeSave();
 
   useEffect(() => {
     if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
@@ -95,8 +97,9 @@ export const AppTopBar: React.FC = () => {
           className="h-auto border-none bg-transparent p-0 gap-0.5 shadow-none"
         >
           <MenubarMenu>
-            <MenubarTrigger className="h-7 px-2 text-xs font-bold rounded-md text-slate-900 tracking-tight hover:bg-slate-100 data-[state=open]:bg-slate-200 data-[state=open]:text-slate-900 cursor-pointer">
-              一纸简历
+            <MenubarTrigger className="h-7 px-2 gap-1.5 text-xs font-bold rounded-md text-slate-900 tracking-tight hover:bg-slate-100 data-[state=open]:bg-slate-200 data-[state=open]:text-slate-900 cursor-pointer">
+              <BrandLogo className="size-4.5" />
+              <span>一纸简历</span>
             </MenubarTrigger>
             <MenubarContent className="min-w-44 text-xs">
               <MenubarItem
@@ -283,8 +286,25 @@ export const AppTopBar: React.FC = () => {
       {/* 2. 中间：纯净留白 */}
       <div />
 
-      {/* 3. 右侧：账号与 GitHub */}
+      {/* 3. 右侧：保存轻提示、账号与 GitHub */}
       <div className="flex items-center gap-1.5">
+        <span
+          aria-live="polite"
+          className={`mr-1 inline-flex items-center gap-1 text-[11px] text-slate-400 transition-opacity duration-300 ${
+            saveHint === "idle" ? "opacity-0 pointer-events-none" : "opacity-100"
+          }`}
+        >
+          {saveHint === "saving" ? (
+            <span>保存中…</span>
+          ) : saveHint === "saved" ? (
+            <>
+              <Check className="size-3 text-emerald-500" />
+              <span>已自动保存</span>
+            </>
+          ) : saveHint === "local-only" ? (
+            <span>已存本机</span>
+          ) : null}
+        </span>
         <AccountMenu />
         <a
           href="https://github.com/WhiteP1ay/yizhicv"

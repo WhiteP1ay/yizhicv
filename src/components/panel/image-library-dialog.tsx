@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Loading } from "@/components/ui/loading";
 import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/shared/image-upload";
 import { releaseStoredImage } from "@/lib/client/release-stored-image";
 import { useImageTray } from "@/store/image-tray";
@@ -311,9 +312,9 @@ export const ImageLibraryDialog: React.FC<{
           ) : (
             <div className="min-h-0 flex-1 overflow-auto">
               {loading && images.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-400">
-                  正在加载
-                </p>
+                <div className="flex justify-center py-10">
+                  <Loading />
+                </div>
               ) : null}
               {!loading && images.length === 0 ? (
                 <p className="py-10 text-center text-xs text-slate-400">

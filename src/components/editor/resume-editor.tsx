@@ -1,34 +1,20 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import type React from "react";
 import { useCallback, useEffect } from "react";
 import { Toaster } from "sonner";
 import { SettingsDialog } from "@/components/ai/settings-dialog";
+import { A4PaperCanvas } from "@/components/canvas/a4-paper-canvas";
 import { ImageTray } from "@/components/canvas/image-tray";
 import { AppTopBar } from "@/components/layout/app-top-bar";
 import { AuthGate } from "@/components/layout/auth-gate";
 import { LoginDialog } from "@/components/layout/login-dialog";
 import { RightPanel } from "@/components/panel/right-panel";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Loading } from "@/components/ui/loading";
 import { useResumeDocument } from "@/hooks/use-resume-document";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { useResumeStore } from "@/store/resume";
-
-const A4PaperCanvas = dynamic(
-  () =>
-    import("@/components/canvas/a4-paper-canvas").then(
-      (mod) => mod.A4PaperCanvas,
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex-1 flex items-center justify-center text-slate-400 text-xs">
-        正在渲染 A4 画布...
-      </div>
-    ),
-  },
-);
 
 export function ResumeEditor({ resumeId }: { resumeId: string }) {
   const ready = useResumeDocument(resumeId);
@@ -87,8 +73,8 @@ export function ResumeEditor({ resumeId }: { resumeId: string }) {
               <RightPanel />
             </>
           ) : (
-            <main className="flex flex-1 items-center justify-center text-slate-400 text-xs">
-              正在打开这份简历…
+            <main className="flex flex-1 items-center justify-center">
+              <Loading />
             </main>
           )}
         </div>

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { ResumeEditor } from "@/components/editor/resume-editor";
+import { Loading } from "@/components/ui/loading";
 
 export default function ResumePage({
   params,
@@ -15,8 +16,8 @@ export default function ResumePage({
 
 function ResumeEditorFallback() {
   return (
-    <div className="flex h-screen items-center justify-center bg-slate-100/90 text-xs text-slate-400">
-      正在打开这份简历…
+    <div className="flex h-screen items-center justify-center bg-slate-100/90">
+      <Loading />
     </div>
   );
 }

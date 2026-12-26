@@ -2,6 +2,7 @@
 
 import type React from "react";
 import { useEffect } from "react";
+import { Loading } from "@/components/ui/loading";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useLoginDialog } from "@/store/login-dialog";
 
@@ -23,8 +24,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (status === "loading") {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
-        正在校验登录状态…
+      <div className="flex flex-1 items-center justify-center">
+        <Loading />
       </div>
     );
   }
