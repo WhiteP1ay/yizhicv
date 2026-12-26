@@ -19,6 +19,9 @@ export function useA4Canvas() {
     resume,
     isPaddingHighlight,
     setSidebarWidth,
+    setRightPanelTab,
+    setIsRightPanelCollapsed,
+    setConfigCardOpen,
     addDefaultSection,
     reorderSections,
   } = useResumeStore();
@@ -34,7 +37,19 @@ export function useA4Canvas() {
     handleKeyDown: onTitleKeyDown,
   } = useResumeTitle();
 
-  const { isResizing, handlePointerDownResize } = useSidebarResize();
+  const handleFocusColumnDivider = useCallback(() => {
+    setIsRightPanelCollapsed(false);
+    setRightPanelTab("design");
+    setConfigCardOpen("layout", true);
+    window.requestAnimationFrame(() => {
+      const target = document.getElementById("column-divider-inspector");
+      target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  }, [setConfigCardOpen, setIsRightPanelCollapsed, setRightPanelTab]);
+
+  const { isResizing, handlePointerDownResize } = useSidebarResize({
+    onClick: handleFocusColumnDivider,
+  });
 
   const { layout, sections, design } = resume;
   const isSplitMode = layout.sidebarWidth > 0;
@@ -138,6 +153,7 @@ export function useA4Canvas() {
         "--cv-theme": design.themeColor,
         "--cv-line-height": design.lineHeight,
         "--cv-gap": `${design.sectionGap}px`,
+        "--cv-page-padding": `${design.pagePadding}mm`,
       }) as React.CSSProperties,
     [
       previewScale,

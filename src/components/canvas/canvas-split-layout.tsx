@@ -5,13 +5,21 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import type React from "react";
-import type { ResumeSection } from "@/types/resume";
+import type {
+  ColumnDividerLength,
+  ColumnDividerStyle,
+  ResumeSection,
+} from "@/types/resume";
 import { CanvasAddSectionButton } from "./canvas-add-section-button";
 import { CanvasColumnDivider } from "./canvas-column-divider";
 import { EditableSection } from "./editable-section";
 
 interface CanvasSplitLayoutProps {
   sidebarWidth: number;
+  dividerWidth: number;
+  dividerColor: string;
+  dividerStyle: ColumnDividerStyle;
+  dividerLength: ColumnDividerLength;
   sidebarSections: ResumeSection[];
   mainSections: ResumeSection[];
   isResizing: boolean;
@@ -21,6 +29,10 @@ interface CanvasSplitLayoutProps {
 
 export const CanvasSplitLayout: React.FC<CanvasSplitLayoutProps> = ({
   sidebarWidth,
+  dividerWidth,
+  dividerColor,
+  dividerStyle,
+  dividerLength,
   sidebarSections,
   mainSections,
   isResizing,
@@ -28,7 +40,11 @@ export const CanvasSplitLayout: React.FC<CanvasSplitLayoutProps> = ({
   onAddSection,
 }) => {
   return (
-    <div className="relative flex w-full min-h-full">
+    <div
+      className={`relative flex w-full ${
+        dividerLength === "full" ? "flex-1" : ""
+      }`}
+    >
       {/* 1. 侧边栏槽位 */}
       <aside
         style={{ width: `${sidebarWidth}px` }}
@@ -48,6 +64,10 @@ export const CanvasSplitLayout: React.FC<CanvasSplitLayoutProps> = ({
 
       {/* 2. 可拖拽分界中线 */}
       <CanvasColumnDivider
+        width={dividerWidth}
+        color={dividerColor}
+        style={dividerStyle}
+        length={dividerLength}
         isResizing={isResizing}
         onPointerDown={onResizePointerDown}
       />

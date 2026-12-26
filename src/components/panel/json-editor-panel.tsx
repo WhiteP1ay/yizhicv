@@ -94,6 +94,23 @@ export const JsonEditorPanel: React.FC = () => {
             typeof parsed.layout?.sidebarWidth === "number"
               ? parsed.layout.sidebarWidth
               : defaultResume.layout.sidebarWidth,
+          dividerWidth:
+            typeof parsed.layout?.dividerWidth === "number"
+              ? Math.max(0, Math.min(6, parsed.layout.dividerWidth))
+              : defaultResume.layout.dividerWidth,
+          dividerColor:
+            typeof parsed.layout?.dividerColor === "string" &&
+            parsed.layout.dividerColor.trim()
+              ? parsed.layout.dividerColor
+              : defaultResume.layout.dividerColor,
+          dividerStyle:
+            parsed.layout?.dividerStyle === "dashed"
+              ? "dashed"
+              : defaultResume.layout.dividerStyle,
+          dividerLength:
+            parsed.layout?.dividerLength === "full"
+              ? "full"
+              : defaultResume.layout.dividerLength,
         },
         settings: {
           ...defaultResume.settings,

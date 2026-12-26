@@ -59,7 +59,7 @@ export const A4PaperCanvas: React.FC = () => {
       {/* 真实 A4 物理比例纸张 (794px × 1123px) */}
       <div
         id="cv-print-target"
-        className={`cv-page-a4 bg-white shadow-2xl transition-shadow duration-300 relative ${
+        className={`cv-page-a4 bg-white shadow-2xl transition-shadow duration-300 relative flex flex-col ${
           isBlurMode ? "cv-preview-blur" : ""
         } ${paperFontClass}`}
         style={paperStyle}
@@ -148,6 +148,10 @@ export const A4PaperCanvas: React.FC = () => {
           {isSplitMode ? (
             <CanvasSplitLayout
               sidebarWidth={layout.sidebarWidth}
+              dividerWidth={layout.dividerWidth}
+              dividerColor={layout.dividerColor}
+              dividerStyle={layout.dividerStyle}
+              dividerLength={layout.dividerLength}
               sidebarSections={sidebarSections}
               mainSections={mainSections}
               isResizing={isResizing}

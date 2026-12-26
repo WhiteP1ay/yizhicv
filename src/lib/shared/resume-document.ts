@@ -46,7 +46,15 @@ export function resumePreviewHtml(resume: YizhiResume) {
   if (resume.layout.sidebarWidth <= 0) {
     return `<div class="flex flex-col" style="gap:var(--cv-gap)">${main}${sidebar}</div>`;
   }
-  return `<div class="flex w-full"><aside style="width:${resume.layout.sidebarWidth}px;padding-right:16px">${sidebar}</aside><div class="min-w-0 flex-1" style="padding-left:16px">${main}</div></div>`;
+  const { dividerWidth, dividerColor, dividerStyle } = resume.layout;
+  const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(dividerColor)
+    ? dividerColor
+    : "#e2e8f0";
+  const dividerBorder =
+    dividerWidth > 0
+      ? `;border-left:${dividerWidth}px ${dividerStyle === "dashed" ? "dashed" : "solid"} ${safeColor}`
+      : "";
+  return `<div class="flex w-full"><aside style="width:${resume.layout.sidebarWidth}px;padding-right:16px">${sidebar}</aside><div class="min-w-0 flex-1" style="padding-left:16px${dividerBorder}">${main}</div></div>`;
 }
 
 export function summarizeResume(resume: YizhiResume): ResumeSummary {

@@ -9,6 +9,7 @@ interface UseSidebarResizeOptions {
   maxWidth?: number;
   snapThreshold?: number;
   defaultExpandWidth?: number;
+  onClick?: () => void;
 }
 
 /**
@@ -26,6 +27,7 @@ export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
     maxWidth = 580,
     snapThreshold = 70,
     defaultExpandWidth = 180,
+    onClick,
   } = options;
 
   const { resume, setSidebarWidth } = useResumeStore();
@@ -64,12 +66,18 @@ export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
       const startX = e.clientX;
       const currentWidth = resume.layout.sidebarWidth;
       const startWidth = currentWidth > 0 ? currentWidth : defaultExpandWidth;
+      let moved = false;
 
       setIsResizing(true);
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
 
       const onPointerMove = (moveEvent: PointerEvent) => {
+        if (!moved && Math.abs(moveEvent.clientX - startX) >= 3) {
+          moved = true;
+        }
+        if (!moved) return;
+
         const deltaX = (moveEvent.clientX - startX) / previewScale;
         const nextWidth = startWidth + deltaX;
 
@@ -87,6 +95,9 @@ export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
 
       const onPointerUp = () => {
         cleanupListeners();
+        if (!moved) {
+          onClick?.();
+        }
       };
 
       activeMoveHandlerRef.current = onPointerMove;
@@ -104,6 +115,7 @@ export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
       minWidth,
       setSidebarWidth,
       cleanupListeners,
+      onClick,
     ],
   );
 

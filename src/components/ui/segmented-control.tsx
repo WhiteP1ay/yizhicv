@@ -29,7 +29,7 @@ export function SegmentedControl<T extends string>({
   value: T | null;
   options: SegmentedOption<T>[];
   onValueChange: (value: T) => void;
-  columns?: 3 | 4;
+  columns?: 2 | 3 | 4;
   size?: keyof typeof itemSize;
   className?: string;
   itemClassName?: string;
@@ -45,6 +45,7 @@ export function SegmentedControl<T extends string>({
       }}
       className={cn(
         "w-full gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-2xs",
+        columns === 2 && "grid grid-cols-2",
         columns === 3 && "grid grid-cols-3",
         columns === 4 && "grid grid-cols-4",
         !columns && "flex flex-wrap",

@@ -8,8 +8,18 @@ export const resumeSectionSchema = z.object({
 });
 export type ResumeSection = z.infer<typeof resumeSectionSchema>;
 
+export const columnDividerStyleSchema = z.enum(["solid", "dashed"]);
+export type ColumnDividerStyle = z.infer<typeof columnDividerStyleSchema>;
+
+export const columnDividerLengthSchema = z.enum(["content", "full"]);
+export type ColumnDividerLength = z.infer<typeof columnDividerLengthSchema>;
+
 export const resumeLayoutSchema = z.object({
   sidebarWidth: z.number().min(0).max(400).default(260),
+  dividerWidth: z.number().min(0).max(6).default(1),
+  dividerColor: z.string().default("#e2e8f0"),
+  dividerStyle: columnDividerStyleSchema.default("solid"),
+  dividerLength: columnDividerLengthSchema.default("content"),
 });
 export type ResumeLayout = z.infer<typeof resumeLayoutSchema>;
 
@@ -245,6 +255,10 @@ export const defaultResume: YizhiResume = {
   },
   layout: {
     sidebarWidth: 260,
+    dividerWidth: 1,
+    dividerColor: "#e2e8f0",
+    dividerStyle: "solid",
+    dividerLength: "content",
   },
   settings: {
     rightPanelWidth: 336,

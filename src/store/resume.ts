@@ -3,6 +3,8 @@ import { temporal } from "zundo";
 import { create } from "zustand";
 import { blankResume, clearedResume } from "@/lib/shared/resume-document";
 import {
+  type ColumnDividerLength,
+  type ColumnDividerStyle,
   defaultResume,
   type ResumeSection,
   type RightPanelTab,
@@ -36,6 +38,10 @@ interface ResumeState {
 
   // 版式与设计
   setSidebarWidth: (width: number) => void;
+  setDividerWidth: (width: number) => void;
+  setDividerColor: (color: string) => void;
+  setDividerStyle: (style: ColumnDividerStyle) => void;
+  setDividerLength: (length: ColumnDividerLength) => void;
   setThemeColor: (color: string) => void;
   setFontFamily: (font: "sans" | "serif" | "mono") => void;
   setFontSize: (size: number) => void;
@@ -270,6 +276,66 @@ export const useResumeStore = create<ResumeState>()(
           },
         })),
 
+      setDividerWidth: (dividerWidth) =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            layout: {
+              ...state.resume.layout,
+              dividerWidth: Math.max(0, Math.min(6, dividerWidth)),
+            },
+            metadata: {
+              ...state.resume.metadata,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        })),
+
+      setDividerColor: (dividerColor) =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            layout: {
+              ...state.resume.layout,
+              dividerColor,
+            },
+            metadata: {
+              ...state.resume.metadata,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        })),
+
+      setDividerStyle: (dividerStyle) =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            layout: {
+              ...state.resume.layout,
+              dividerStyle,
+            },
+            metadata: {
+              ...state.resume.metadata,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        })),
+
+      setDividerLength: (dividerLength) =>
+        set((state) => ({
+          resume: {
+            ...state.resume,
+            layout: {
+              ...state.resume.layout,
+              dividerLength,
+            },
+            metadata: {
+              ...state.resume.metadata,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        })),
+
       setThemeColor: (themeColor) =>
         set((state) => ({
           resume: {
@@ -345,6 +411,13 @@ export const useResumeStore = create<ResumeState>()(
         set((state) => ({
           resume: {
             ...state.resume,
+            layout: {
+              ...state.resume.layout,
+              dividerWidth: defaultResume.layout.dividerWidth,
+              dividerColor: defaultResume.layout.dividerColor,
+              dividerStyle: defaultResume.layout.dividerStyle,
+              dividerLength: defaultResume.layout.dividerLength,
+            },
             design: { ...defaultResume.design },
           },
         })),

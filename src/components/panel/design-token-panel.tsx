@@ -1,15 +1,20 @@
 "use client";
 
-import { Minus, Plus, RotateCcw, Sliders, Type } from "lucide-react";
+import { Columns2, Minus, Plus, RotateCcw, Sliders, Type } from "lucide-react";
 import type React from "react";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useResumeStore } from "@/store/resume";
+import type { ColumnDividerLength, ColumnDividerStyle } from "@/types/resume";
 import { AlignInspector } from "./align-inspector";
+import { ColorPickerPalette } from "./color-picker-palette";
 import { ConfigCard } from "./config-card";
 import { TextInspector } from "./text-inspector";
+
+const DIVIDER_WIDTH_PRESETS = [0, 1, 2, 3];
 
 const FONT_OPTIONS: Array<{
   key: "sans" | "serif" | "mono";
@@ -31,10 +36,15 @@ export const DesignTokenPanel: React.FC = () => {
     setSectionGap,
     setPagePadding,
     setIsPaddingHighlight,
+    setDividerWidth,
+    setDividerColor,
+    setDividerStyle,
+    setDividerLength,
     resetDesign,
   } = useResumeStore();
 
-  const { design } = resume;
+  const { design, layout } = resume;
+  const isSplitMode = layout.sidebarWidth > 0;
 
   return (
     <div className="flex-1 overflow-y-auto scrollbar-gutter-stable px-4 py-4 space-y-4 text-xs text-slate-700 select-none">
@@ -304,6 +314,119 @@ export const DesignTokenPanel: React.FC = () => {
             </div>
           </div>
         </section>
+
+        {/* 双栏模式专属：分栏中线样式 */}
+        {isSplitMode ? (
+          <>
+            <Separator className="my-2 bg-slate-200/60" />
+
+            <section id="column-divider-inspector" className="space-y-3">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium text-slate-600 flex items-center gap-1.5">
+                  <Columns2 className="size-3 text-slate-400" />
+                  <span>分栏中线</span>
+                </span>
+                <span className="font-mono text-slate-400 text-[10px]">
+                  {layout.dividerWidth === 0
+                    ? "无"
+                    : `${layout.dividerWidth} px`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <SegmentedControl
+                  columns={4}
+                  size="xs"
+                  className="min-w-0 flex-1"
+                  itemClassName="font-mono"
+                  value={
+                    DIVIDER_WIDTH_PRESETS.includes(layout.dividerWidth)
+                      ? String(layout.dividerWidth)
+                      : null
+                  }
+                  options={DIVIDER_WIDTH_PRESETS.map((preset) => ({
+                    value: String(preset),
+                    label: preset === 0 ? "无" : `${preset}px`,
+                  }))}
+                  onValueChange={(next) => setDividerWidth(Number(next))}
+                />
+
+                <div className="flex items-center gap-0.5 ml-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-xs"
+                    disabled={layout.dividerWidth <= 0}
+                    onClick={() => setDividerWidth(layout.dividerWidth - 1)}
+                    className="size-6 rounded text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
+                    title="粗细 -1px"
+                  >
+                    <Minus className="size-2.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-xs"
+                    disabled={layout.dividerWidth >= 6}
+                    onClick={() => setDividerWidth(layout.dividerWidth + 1)}
+                    className="size-6 rounded text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
+                    title="粗细 +1px"
+                  >
+                    <Plus className="size-2.5" />
+                  </Button>
+                </div>
+              </div>
+
+              {layout.dividerWidth > 0 ? (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-medium text-slate-600">
+                      中线样式
+                    </span>
+                    <SegmentedControl
+                      columns={2}
+                      size="xs"
+                      value={layout.dividerStyle}
+                      options={[
+                        { value: "solid", label: "实线" },
+                        { value: "dashed", label: "虚线" },
+                      ]}
+                      onValueChange={(next) =>
+                        setDividerStyle(next as ColumnDividerStyle)
+                      }
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-medium text-slate-600">
+                      中线长度
+                    </span>
+                    <SegmentedControl
+                      columns={2}
+                      size="xs"
+                      value={layout.dividerLength}
+                      options={[
+                        { value: "content", label: "跟随内容" },
+                        { value: "full", label: "贯通整页" },
+                      ]}
+                      onValueChange={(next) =>
+                        setDividerLength(next as ColumnDividerLength)
+                      }
+                    />
+                  </div>
+
+                  <ColorPickerPalette
+                    label="中线颜色"
+                    value={layout.dividerColor}
+                    onChange={setDividerColor}
+                    onReset={() => setDividerColor("#e2e8f0")}
+                    defaultLabel="浅灰 (默认)"
+                  />
+                </div>
+              ) : null}
+            </section>
+          </>
+        ) : null}
       </ConfigCard>
 
       {/* 3. 底部重置操作 */}
