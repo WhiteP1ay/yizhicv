@@ -1,13 +1,12 @@
 "use client";
 
-import { Columns2, Minus, Plus, RotateCcw, Type } from "lucide-react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
 import type React from "react";
 import { ColorPickerPalette } from "@/components/panel/color-picker-palette";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useResumeStore } from "@/store/resume";
 import type {
   ColumnDividerLength,
@@ -18,33 +17,32 @@ import type {
 const DIVIDER_WIDTH_PRESETS = [0, 1, 2, 3];
 
 const FONT_OPTIONS: Array<{
-  key: "sans" | "serif" | "mono";
+  value: "sans" | "serif" | "mono";
   label: string;
-  sample: string;
 }> = [
-  { key: "sans", label: "无衬线", sample: "Aa" },
-  { key: "serif", label: "衬线体", sample: "Aa" },
-  { key: "mono", label: "等宽体", sample: "Aa" },
+  { value: "sans", label: "无衬线" },
+  { value: "serif", label: "衬线体" },
+  { value: "mono", label: "等宽体" },
 ];
 
 export const ColumnDividerFields: React.FC = () => {
   const {
     resume,
+    activePageId,
     setDividerWidth,
     setDividerColor,
     setDividerStyle,
     setDividerLength,
   } = useResumeStore();
-  const { layout } = resume;
+  const activePage =
+    resume.pages.find((p) => p.id === activePageId) ?? resume.pages[0];
+  const layout = activePage.layout;
 
   return (
     <div id="column-divider-inspector" className="space-y-3">
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px]">
-          <span className="font-medium text-slate-600 flex items-center gap-1.5">
-            <Columns2 className="size-3 text-slate-400" />
-            <span>分栏中线</span>
-          </span>
+          <span className="font-medium text-slate-600">分栏中线</span>
           <span className="font-mono text-slate-400 text-[10px]">
             {layout.dividerWidth === 0 ? "无" : `${layout.dividerWidth} px`}
           </span>
@@ -151,6 +149,7 @@ export const ColumnDividerFields: React.FC = () => {
 export const LayoutSettings: React.FC = () => {
   const {
     resume,
+    activePageId,
     setThemeColor,
     setHeadingStyle,
     setFontFamily,
@@ -162,8 +161,10 @@ export const LayoutSettings: React.FC = () => {
     resetDesign,
   } = useResumeStore();
 
-  const { design, layout } = resume;
-  const isSplitMode = layout.sidebarWidth > 0;
+  const { design } = resume;
+  const activePage =
+    resume.pages.find((p) => p.id === activePageId) ?? resume.pages[0];
+  const isSplitMode = (activePage?.layout.sidebarWidth ?? 0) > 0;
 
   return (
     <div data-testid="layout-inspector" className="space-y-3.5">
@@ -177,7 +178,7 @@ export const LayoutSettings: React.FC = () => {
           defaultLabel="曜石黑"
         />
 
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <span className="text-[11px] font-medium text-slate-600">
             标题风格
           </span>
@@ -201,42 +202,17 @@ export const LayoutSettings: React.FC = () => {
 
       {/* 字体族群 */}
       <section className="space-y-1.5">
-        <div className="text-[11px] font-medium text-slate-600 flex items-center gap-1.5">
-          <Type className="size-3 text-slate-400" />
-          <span>字体族群</span>
-        </div>
+        <span className="text-[11px] font-medium text-slate-600">字体族群</span>
 
-        <ToggleGroup
-          value={[design.fontFamily]}
-          onValueChange={(val) => {
-            if (val.length > 0) {
-              setFontFamily(val[val.length - 1] as "sans" | "serif" | "mono");
-            }
-          }}
-          className="grid grid-cols-3 gap-1 bg-slate-100/80 p-1 rounded-lg border border-slate-200 w-full"
-        >
-          {FONT_OPTIONS.map((f) => (
-            <ToggleGroupItem
-              key={f.key}
-              value={f.key}
-              onPointerDown={(e) => e.preventDefault()}
-              className="h-auto py-1 px-1.5 flex flex-col items-center justify-center rounded-md border border-transparent font-medium shadow-none transition-colors data-pressed:bg-white data-pressed:text-slate-900 data-pressed:shadow-none text-slate-500 hover:text-slate-800 hover:bg-slate-200/50 cursor-pointer"
-            >
-              <span
-                className={`text-xs ${
-                  f.key === "serif"
-                    ? "font-serif"
-                    : f.key === "mono"
-                      ? "font-mono"
-                      : "font-sans"
-                }`}
-              >
-                {f.sample}
-              </span>
-              <span className="text-[10px]">{f.label}</span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <SegmentedControl
+          columns={3}
+          size="xs"
+          value={design.fontFamily}
+          options={FONT_OPTIONS}
+          onValueChange={(next) =>
+            setFontFamily(next as "sans" | "serif" | "mono")
+          }
+        />
       </section>
 
       <Separator className="bg-slate-100" />

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useResumeStore } from "@/store/resume";
 import {
+  defaultLayout,
   defaultResume,
   type YizhiResume,
   yizhiResumeSchema,
@@ -72,15 +73,21 @@ export const JsonEditorPanel: React.FC = () => {
           id: resume.metadata.id,
           updatedAt: new Date().toISOString(),
         },
-        layout: { ...defaultResume.layout, ...raw.layout },
         settings: { ...defaultResume.settings, ...raw.settings },
         design: { ...defaultResume.design, ...raw.design },
-        sections: Array.isArray(raw.sections)
-          ? raw.sections.map((section) => ({
-              ...section,
-              id: section?.id || `sec_${nanoid(6)}`,
+        pages: Array.isArray(raw.pages)
+          ? raw.pages.map((page, index) => ({
+              ...page,
+              id: page?.id || `page_${index + 1}`,
+              layout: { ...defaultLayout, ...page?.layout },
+              sections: Array.isArray(page?.sections)
+                ? page.sections.map((section) => ({
+                    ...section,
+                    id: section?.id || `sec_${nanoid(6)}`,
+                  }))
+                : [],
             }))
-          : raw.sections,
+          : raw.pages,
       });
 
       if (!parsed.success) {

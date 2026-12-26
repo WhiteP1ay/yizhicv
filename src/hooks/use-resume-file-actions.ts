@@ -4,8 +4,11 @@ import { useRouter } from "next/navigation";
 import type React from "react";
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
+import {
+  createResume,
+  flushResumeBeforeNavigate,
+} from "@/lib/client/resume-library";
 import { parseResumeDocument } from "@/lib/shared/resume-document";
-import { createResume } from "@/lib/client/resume-library";
 import { confirmDialog } from "@/store/confirm-dialog";
 import { useResumeStore } from "@/store/resume";
 import { getResumeExportName, yizhiResumeSchema } from "@/types/resume";
@@ -36,6 +39,7 @@ export function useResumeFileActions(
   const handleNew = useCallback(() => {
     onActionComplete?.();
     void (async () => {
+      await flushResumeBeforeNavigate(useResumeStore.getState().resume);
       const next = await createResume();
       router.push(`/app/${next.metadata.id}`);
     })();
@@ -61,7 +65,7 @@ export function useResumeFileActions(
     fileInputRef.current?.click();
   }, [onActionComplete]);
 
-  // 4. 处理 JSON 文件导入与格式兼容
+  // 4. 处理 JSON 文件导入（严格按多页 pages 规范校验）
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -73,47 +77,26 @@ export function useResumeFileActions(
           const raw = JSON.parse(event.target?.result as string);
           const parsed = yizhiResumeSchema.safeParse(raw);
 
-          if (parsed.success) {
-            const imported = parseResumeDocument({
-              ...parsed.data,
-              metadata: {
-                ...parsed.data.metadata,
-                id: resume.metadata.id,
-                createdAt: resume.metadata.createdAt,
-                updatedAt: new Date().toISOString(),
-              },
-            });
-            if (!imported) {
-              toast.error("导入失败：文件格式不符合一纸简历规范");
-              return;
-            }
-            importResume(imported);
-            toast.success("简历导入成功");
-          } else {
-            // 尝试宽松兼容历史或第三方结构
-            if (raw && Array.isArray(raw.sections)) {
-              const normalized = {
-                ...resume,
-                ...raw,
-                metadata: {
-                  ...resume.metadata,
-                  ...(raw.metadata || {}),
-                  id: resume.metadata.id,
-                  createdAt: resume.metadata.createdAt,
-                  updatedAt: new Date().toISOString(),
-                },
-              };
-              const compatible = parseResumeDocument(normalized);
-              if (!compatible) {
-                toast.error("导入失败：文件格式不符合一纸简历规范");
-                return;
-              }
-              importResume(compatible);
-              toast.success("简历已兼容导入");
-            } else {
-              toast.error("导入失败：文件格式不符合一纸简历规范");
-            }
+          if (!parsed.success) {
+            toast.error("导入失败：文件格式不符合一纸简历规范");
+            return;
           }
+
+          const imported = parseResumeDocument({
+            ...parsed.data,
+            metadata: {
+              ...parsed.data.metadata,
+              id: resume.metadata.id,
+              createdAt: resume.metadata.createdAt,
+              updatedAt: new Date().toISOString(),
+            },
+          });
+          if (!imported) {
+            toast.error("导入失败：文件格式不符合一纸简历规范");
+            return;
+          }
+          importResume(imported);
+          toast.success("简历导入成功");
         } catch {
           toast.error("导入失败：无效的 JSON 文件");
         }

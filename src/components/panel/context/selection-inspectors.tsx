@@ -118,9 +118,13 @@ export const TextSelectionInspector: React.FC<{
   hasRangeSelection: boolean;
 }> = ({ editor, hasRangeSelection }) => {
   const activeSectionId = useResumeStore((state) => state.activeSectionId);
-  const activeSection = useResumeStore((state) =>
-    state.resume.sections.find((s) => s.id === state.activeSectionId),
-  );
+  const activeSection = useResumeStore((state) => {
+    for (const page of state.resume.pages) {
+      const found = page.sections.find((s) => s.id === state.activeSectionId);
+      if (found) return found;
+    }
+    return undefined;
+  });
   const setSectionSurface = useResumeStore((state) => state.setSectionSurface);
   const setSectionFullBleed = useResumeStore(
     (state) => state.setSectionFullBleed,
@@ -451,6 +455,7 @@ export const ImageSelectionInspector: React.FC<{
     attrs.alignment === "left" || attrs.alignment === "right"
       ? attrs.alignment
       : "center";
+  const isBlur = Boolean(attrs.blur);
 
   const captureTarget = () => {
     targetRef.current = {
@@ -502,6 +507,10 @@ export const ImageSelectionInspector: React.FC<{
   const updateAlignment = (next: BlockTextAlign) => {
     if (isInline) return;
     editor.commands.updateAttributes("image", { alignment: next });
+  };
+
+  const updateBlur = (next: boolean) => {
+    editor.commands.updateAttributes(nodeName, { blur: next });
   };
 
   const handleDelete = () => {
@@ -602,6 +611,22 @@ export const ImageSelectionInspector: React.FC<{
             />
           </div>
         ) : null}
+
+        <div className="space-y-1.5">
+          <span className="text-[11px] font-medium text-slate-600">
+            隐私脱敏
+          </span>
+          <SegmentedControl
+            columns={2}
+            size="xs"
+            value={isBlur ? "blur" : "normal"}
+            options={[
+              { value: "normal", label: "正常显示" },
+              { value: "blur", label: "脱敏模糊" },
+            ]}
+            onValueChange={(next) => updateBlur(next === "blur")}
+          />
+        </div>
 
         <Button
           type="button"

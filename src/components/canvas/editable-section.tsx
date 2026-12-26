@@ -296,7 +296,7 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
         </Button>
 
         {/* 删除模块 */}
-        {resume.sections.length > 1 && (
+        {resume.pages.reduce((sum, p) => sum + p.sections.length, 0) > 1 && (
           <Button
             type="button"
             variant="ghost"

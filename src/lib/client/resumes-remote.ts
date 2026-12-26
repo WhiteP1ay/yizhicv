@@ -1,6 +1,9 @@
 import "@/lib/client/require-browser";
 
-import { parseResumeDocument, type ResumeSummary } from "@/lib/shared/resume-document";
+import {
+  parseResumeDocument,
+  type ResumeSummary,
+} from "@/lib/shared/resume-document";
 import type { YizhiResume } from "@/types/resume";
 
 async function readError(response: Response, fallback: string) {
@@ -27,11 +30,21 @@ export async function readRemoteResume(id: string) {
   return parseResumeDocument(data.resume);
 }
 
-export async function saveRemoteResume(resume: YizhiResume) {
+const KEEPALIVE_MAX_BYTES = 60_000;
+
+export async function saveRemoteResume(
+  resume: YizhiResume,
+  options?: { keepalive?: boolean },
+) {
+  const body = JSON.stringify({ resume });
+  const useKeepalive =
+    Boolean(options?.keepalive) &&
+    new TextEncoder().encode(body).length <= KEEPALIVE_MAX_BYTES;
   const response = await fetch(`/api/resumes/${resume.metadata.id}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ resume }),
+    body,
+    ...(useKeepalive ? { keepalive: true } : {}),
   });
   if (!response.ok) {
     throw new Error(await readError(response, "简历暂时存不下"));

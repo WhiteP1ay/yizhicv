@@ -1,13 +1,11 @@
 "use client";
 
 import { closestCenter, DndContext } from "@dnd-kit/core";
+import { Plus } from "lucide-react";
 import type React from "react";
 import { useA4Canvas } from "@/hooks/use-a4-canvas";
 import { sanitizeCustomCss } from "@/lib/shared/sanitize-html";
-import { CanvasPaddingHighlight } from "./canvas-padding-highlight";
-import { CanvasSingleLayout } from "./canvas-single-layout";
-import { CanvasSplitLayout } from "./canvas-split-layout";
-import { CanvasTopBar } from "./canvas-top-bar";
+import { CanvasPageSheet } from "./canvas-page-sheet";
 
 export const A4PaperCanvas: React.FC = () => {
   const {
@@ -18,95 +16,98 @@ export const A4PaperCanvas: React.FC = () => {
     onStartEditingTitle,
     onTitleSubmit,
     onTitleKeyDown,
-    isSplitMode,
+    pages,
+    canAddPage,
     isBlurMode,
+    setBlurMode,
     isPaddingHighlight,
-    layout,
+    previewScale,
     design,
-    sidebarSections,
-    mainSections,
-    singleSections,
     sensors,
     handleDragEnd,
+    handleFocusColumnDivider,
     setSingleColumn,
     setDoubleColumn,
     handleAddSection,
-    isResizing,
-    handlePointerDownResize,
-    containerStyle,
+    addPage,
+    removePage,
     paperStyle,
     paperFontClass,
   } = useA4Canvas();
 
+  const safeCss = sanitizeCustomCss(design.customCss);
+
+  const handleAddSecondPage = (movedSectionIds?: string[]) => {
+    const newPageId = addPage(movedSectionIds);
+    if (!newPageId) return;
+    window.requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-page-wrapper="${newPageId}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
   return (
     <div
-      style={containerStyle}
-      className="cv-paper-frame transition-all duration-150 ease-out flex-shrink-0"
+      id="cv-print-target"
+      style={{ width: `${794 * previewScale}px` }}
+      className="cv-paper-frame flex flex-col gap-7 transition-all duration-150 ease-out flex-shrink-0"
     >
-      {/* 纸张外顶部操作栏：左侧文件名编辑，右侧单双列布局切换器 */}
-      <CanvasTopBar
-        title={title}
-        titleInput={titleInput}
-        isEditingTitle={isEditingTitle}
-        onTitleInputChange={onTitleInputChange}
-        onStartEditingTitle={onStartEditingTitle}
-        onTitleSubmit={onTitleSubmit}
-        onTitleKeyDown={onTitleKeyDown}
-        isSplitMode={isSplitMode}
-        onSetSingleColumn={setSingleColumn}
-        onSetDoubleColumn={setDoubleColumn}
-      />
+      {/* 用户自定 CSS 钩子（净化并限定在各页 .cv-page-a4 作用域内） */}
+      {safeCss ? (
+        <style>{`#cv-print-target .cv-page-a4 { ${safeCss} }`}</style>
+      ) : null}
 
-      {/* 真实 A4 物理比例纸张 (794px × 1123px) */}
-      <div
-        id="cv-print-target"
-        data-heading-style={design.headingStyle}
-        className={`cv-page-a4 bg-white shadow-2xl transition-shadow duration-300 relative flex flex-col ${
-          isBlurMode ? "cv-preview-blur" : ""
-        } ${paperFontClass}`}
-        style={paperStyle}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
       >
-        {/* 用户自定 CSS 钩子（净化并限定在 #cv-print-target 作用域内） */}
-        {(() => {
-          const safeCss = sanitizeCustomCss(design.customCss);
-          return safeCss ? (
-            <style>{`#cv-print-target { ${safeCss} }`}</style>
-          ) : null;
-        })()}
+        {pages.map((page, index) => (
+          <CanvasPageSheet
+            key={page.id}
+            page={page}
+            pageIndex={index}
+            totalPages={pages.length}
+            canAddPage={canAddPage}
+            previewScale={previewScale}
+            pagePadding={design.pagePadding}
+            headingStyle={design.headingStyle}
+            isBlurMode={isBlurMode}
+            onSetBlurMode={index === 0 ? setBlurMode : undefined}
+            isPaddingHighlight={isPaddingHighlight}
+            paperStyle={paperStyle}
+            paperFontClass={paperFontClass}
+            title={index === 0 ? title : undefined}
+            titleInput={index === 0 ? titleInput : undefined}
+            isEditingTitle={index === 0 ? isEditingTitle : undefined}
+            onTitleInputChange={index === 0 ? onTitleInputChange : undefined}
+            onStartEditingTitle={index === 0 ? onStartEditingTitle : undefined}
+            onTitleSubmit={index === 0 ? onTitleSubmit : undefined}
+            onTitleKeyDown={index === 0 ? onTitleKeyDown : undefined}
+            onSetSingleColumn={setSingleColumn}
+            onSetDoubleColumn={setDoubleColumn}
+            onAddSection={handleAddSection}
+            onFocusColumnDivider={handleFocusColumnDivider}
+            onAddSecondPage={handleAddSecondPage}
+            onRemovePage={removePage}
+          />
+        ))}
+      </DndContext>
 
-        {/* 页面外边距动态辅助参考高亮层 */}
-        <CanvasPaddingHighlight
-          isVisible={isPaddingHighlight}
-          paddingMm={design.pagePadding}
-        />
-
-        {/* 模块拖拽编排提供者 */}
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-          {isSplitMode ? (
-            <CanvasSplitLayout
-              sidebarWidth={layout.sidebarWidth}
-              dividerWidth={layout.dividerWidth}
-              dividerColor={layout.dividerColor}
-              dividerStyle={layout.dividerStyle}
-              dividerLength={layout.dividerLength}
-              sidebarSections={sidebarSections}
-              mainSections={mainSections}
-              isResizing={isResizing}
-              onResizePointerDown={handlePointerDownResize}
-              onAddSection={handleAddSection}
-            />
-          ) : (
-            <CanvasSingleLayout
-              sections={singleSections}
-              onAddSection={handleAddSection}
-            />
-          )}
-        </DndContext>
-      </div>
+      {canAddPage ? (
+        <div className="no-print flex justify-center pt-1 pb-4">
+          <button
+            type="button"
+            data-testid="add-page-button"
+            onClick={() => handleAddSecondPage()}
+            title="添加第二页"
+            aria-label="添加第二页"
+            className="flex h-10 w-16 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white/80 text-slate-500 shadow-2xs transition-all hover:border-slate-400 hover:bg-white hover:text-slate-900 hover:shadow-sm cursor-pointer"
+          >
+            <Plus className="size-4" />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 };

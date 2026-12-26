@@ -10,6 +10,7 @@ export interface ImageAttributes {
   width?: number | string | null;
   alignment?: "left" | "center" | "right";
   displayMode?: "block" | "inline";
+  blur?: boolean;
 }
 
 /**
@@ -51,6 +52,11 @@ export const ResumeBlockImage = Image.extend({
         default: false,
         parseHTML: (element) => element.getAttribute("data-stored") === "true",
         renderHTML: (attrs) => (attrs.stored ? { "data-stored": "true" } : {}),
+      },
+      blur: {
+        default: false,
+        parseHTML: (element) => element.getAttribute("data-blur") === "true",
+        renderHTML: (attrs) => (attrs.blur ? { "data-blur": "true" } : {}),
       },
       displayMode: {
         default: "block",
@@ -143,6 +149,11 @@ export const ResumeInlineImage = Image.extend({
         default: false,
         parseHTML: (element) => element.getAttribute("data-stored") === "true",
         renderHTML: (attrs) => (attrs.stored ? { "data-stored": "true" } : {}),
+      },
+      blur: {
+        default: false,
+        parseHTML: (element) => element.getAttribute("data-blur") === "true",
+        renderHTML: (attrs) => (attrs.blur ? { "data-blur": "true" } : {}),
       },
     };
   },

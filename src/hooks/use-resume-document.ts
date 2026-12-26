@@ -73,24 +73,31 @@ export function useResumeDocument(resumeId: string) {
   }, [resumeId]);
 
   useEffect(() => {
-    const flushCurrent = () => {
+    const flushCurrent = (keepalive: boolean) => {
       if (!readyRef.current) return;
       const current = useResumeStore.getState().resume;
       if (current.metadata.id !== resumeId) return;
-      flushPersist(current);
+      void flushPersist(current, { keepalive });
     };
 
+    const onBeforeUnload = () => flushCurrent(true);
+    const onPageHide = () => flushCurrent(true);
+    const onPopState = () => flushCurrent(true);
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") flushCurrent();
+      if (document.visibilityState === "hidden") flushCurrent(true);
     };
 
-    window.addEventListener("pagehide", flushCurrent);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("popstate", onPopState);
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      window.removeEventListener("pagehide", flushCurrent);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("popstate", onPopState);
       document.removeEventListener("visibilitychange", onVisibility);
-      flushCurrent();
+      flushCurrent(true);
     };
   }, [resumeId]);
 

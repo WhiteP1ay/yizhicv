@@ -1,6 +1,7 @@
 "use client";
 
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
+import { EyeOff } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useActiveEditorStore } from "@/store/active-editor";
@@ -36,6 +37,7 @@ export const ImageNodeView: React.FC<NodeViewProps> = ({
   );
 
   const isBlock = node.type.name === "image";
+  const isBlur = Boolean(node.attrs.blur);
   const alignment =
     node.attrs.alignment === "left" || node.attrs.alignment === "right"
       ? node.attrs.alignment
@@ -70,6 +72,7 @@ export const ImageNodeView: React.FC<NodeViewProps> = ({
       as={isBlock ? "div" : "span"}
       className={`cv-image-frame ${isBlock ? "is-block" : "is-inline"}${showHandle ? " is-selected" : ""}`}
       data-align={isBlock ? alignment : undefined}
+      data-blur={isBlur ? "true" : undefined}
       style={explicitWidth ? { width: explicitWidth } : undefined}
     >
       {/* biome-ignore lint/performance/noImgElement: editor image node, width is measured from the element */}
@@ -78,12 +81,22 @@ export const ImageNodeView: React.FC<NodeViewProps> = ({
         src={node.attrs.src}
         alt={node.attrs.alt || ""}
         title={node.attrs.title || undefined}
+        data-blur={isBlur ? "true" : undefined}
         draggable={false}
         className={
           isBlock ? "cv-image-block cv-image-el" : "cv-image-inline cv-image-el"
         }
         style={{ width: explicitWidth ? "100%" : "auto" }}
       />
+      {isBlur ? (
+        <span
+          contentEditable={false}
+          className="cv-image-blur-badge no-print"
+          title="已标记脱敏（开启顶部闭眼开关后模糊隐藏）"
+        >
+          <EyeOff className="size-2.5" />
+        </span>
+      ) : null}
       {showHandle && (
         <span
           className="cv-image-resize-handle no-print"

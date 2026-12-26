@@ -8,42 +8,29 @@
   pointer-events: none;
 }
 
-/* 脱敏标记：编辑器内的视觉提示 */
+/* 脱敏标记：编辑器内的轻量视觉提示（纯行内、无内外边距与边框，零排版高度/宽度影响） */
 .cv-blur-mark {
-  background-color: #f3e8ff;
-  color: #6b21a8;
-  border-radius: 4px;
-  padding: 1px 4px;
-  border-bottom: 1.5px dashed #a855f7;
-  transition: all 0.25s ease;
+  background-color: rgba(168, 85, 247, 0.14);
+  border-radius: 2px;
+  text-decoration: underline dashed rgba(168, 85, 247, 0.7);
+  text-underline-offset: 2px;
+  transition:
+    filter 0.2s ease,
+    background-color 0.2s ease;
 }
 
-/* 画布预览脱敏：开启「隐藏敏感内容」时的五彩马赛克遮盖效果（透出模糊暗色字迹，不可辨认细节） */
+.cv-section-surface[data-surface="solid"] .cv-blur-mark {
+  background-color: rgba(216, 180, 254, 0.24);
+  text-decoration-color: rgba(216, 180, 254, 0.85);
+}
+
+/* 画布预览脱敏：开启「隐藏敏感内容」时纯强模糊，保留原文字排版位置不抖动、无彩虹底色 */
 .cv-preview-blur .cv-blur-mark {
-  display: inline-block;
-  vertical-align: middle;
-  margin: 0 2px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  /* 足够强度的模糊，透出暗色墨迹轮廓但坚决无法看清字符细节 */
-  color: #0f172a !important;
-  filter: blur(4px);
+  background: transparent !important;
+  text-decoration: none !important;
+  filter: blur(6.5px);
   user-select: none;
   pointer-events: none;
-  border: none !important;
-  text-shadow: none !important;
-  /* 五彩马卡龙静态渐变底色 */
-  background: linear-gradient(
-    135deg,
-    rgba(255, 182, 193, 0.75) 0%,
-    rgba(255, 209, 164, 0.75) 18%,
-    rgba(255, 242, 168, 0.75) 36%,
-    rgba(168, 240, 213, 0.75) 54%,
-    rgba(163, 216, 244, 0.75) 72%,
-    rgba(216, 187, 244, 0.75) 90%,
-    rgba(255, 182, 193, 0.75) 100%
-  );
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 .cv-preview-blur .cv-blur-mark::selection {

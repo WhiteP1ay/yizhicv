@@ -97,3 +97,31 @@
   display: inline-block;
   vertical-align: middle;
 }
+
+/* 图片脱敏角标与强模糊效果（不影响图片几何尺寸与排版） */
+.cv-image-blur-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: rgba(126, 34, 206, 0.82);
+  color: #ffffff;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.cv-preview-blur .cv-image-blur-badge {
+  opacity: 0;
+}
+
+.cv-preview-blur .cv-image-frame[data-blur="true"] .cv-image-el,
+.cv-preview-blur img[data-blur="true"] {
+  filter: blur(10px);
+  user-select: none;
+}

@@ -1,5 +1,6 @@
 import {
   buildResumeFromTemplate,
+  type ResumeTemplate,
   type ResumeTemplateId,
 } from "@/lib/shared/resume-templates";
 import {
@@ -8,6 +9,7 @@ import {
 } from "@/lib/shared/sanitize-html";
 import {
   type HeadingStyle,
+  type ResumePage,
   type YizhiResume,
   yizhiResumeSchema,
 } from "@/types/resume";
@@ -19,6 +21,7 @@ const RESUME_ID =
 
 export type ResumePreview = {
   html: string;
+  pageCount: number;
   pagePadding: number;
   fontSize: number;
   lineHeight: number;
@@ -42,27 +45,17 @@ export function isResumeId(id: string) {
   return RESUME_ID.test(id);
 }
 
-function sectionHtml(resume: YizhiResume, slot: "main" | "sidebar") {
-  return resume.sections
-    .filter((section) => section.visible && section.slot === slot)
-    .map((section) => {
-      const surface = section.surface ?? "none";
-      const bleed = section.fullBleed ? ' data-full-bleed="true"' : "";
-      const body = sanitizeResumeHtml(section.content);
-      return `<div class="cv-section-surface" data-surface="${surface}"${bleed}>${body}</div>`;
-    })
-    .join("");
-}
-
-/** 列表缩略图用的正文。按单栏或双栏拼好，样式仍走简历画布。 */
-export function resumePreviewHtml(resume: YizhiResume) {
-  const main = sectionHtml(resume, "main");
-  const sidebar = sectionHtml(resume, "sidebar");
-  if (resume.layout.sidebarWidth <= 0) {
+function renderPageHtml(
+  page: Pick<ResumePage, "layout" | "sections">,
+  options?: { sanitize?: boolean },
+) {
+  const main = pageSectionHtml(page, "main", options);
+  const sidebar = pageSectionHtml(page, "sidebar", options);
+  if (page.layout.sidebarWidth <= 0) {
     return `<div class="flex flex-col" style="gap:var(--cv-gap)">${main}${sidebar}</div>`;
   }
   const { dividerWidth, dividerColor, dividerStyle, dividerLength } =
-    resume.layout;
+    page.layout;
   const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(dividerColor)
     ? dividerColor
     : "#e2e8f0";
@@ -71,7 +64,44 @@ export function resumePreviewHtml(resume: YizhiResume) {
       ? `;border-left:${dividerWidth}px ${dividerStyle === "dashed" ? "dashed" : "solid"} ${safeColor}`
       : "";
   const fullClass = dividerLength === "full" ? " flex-1" : "";
-  return `<div class="flex w-full${fullClass}"><aside class="cv-slot-sidebar flex flex-col shrink-0" style="width:${resume.layout.sidebarWidth}px;padding-right:16px;gap:var(--cv-gap)">${sidebar}</aside><div class="cv-slot-main min-w-0 flex-1 flex flex-col" style="padding-left:16px;gap:var(--cv-gap)${dividerBorder}">${main}</div></div>`;
+  return `<div class="flex w-full${fullClass}"><aside class="cv-slot-sidebar flex flex-col shrink-0" style="width:${page.layout.sidebarWidth}px;padding-right:16px;gap:var(--cv-gap)">${sidebar}</aside><div class="cv-slot-main min-w-0 flex-1 flex flex-col" style="padding-left:16px;gap:var(--cv-gap)${dividerBorder}">${main}</div></div>`;
+}
+
+function pageSectionHtml(
+  page: Pick<ResumePage, "sections">,
+  slot: "main" | "sidebar",
+  options?: { sanitize?: boolean },
+) {
+  const shouldSanitize = options?.sanitize !== false;
+  return page.sections
+    .filter((section) => section.visible && section.slot === slot)
+    .map((section) => {
+      const surface = section.surface ?? "none";
+      const bleed = section.fullBleed ? ' data-full-bleed="true"' : "";
+      const body = shouldSanitize
+        ? sanitizeResumeHtml(section.content)
+        : section.content;
+      return `<div class="cv-section-surface" data-surface="${surface}"${bleed}>${body}</div>`;
+    })
+    .join("");
+}
+
+/** 列表缩略图用的正文（渲染首页）。按单栏或双栏拼好，样式仍走简历画布。 */
+export function resumePreviewHtml(resume: YizhiResume) {
+  const firstPage = resume.pages?.[0];
+  if (!firstPage) return "";
+  return renderPageHtml(firstPage);
+}
+
+/** 模板选择弹窗用的纯静态预览 HTML（内置可信模板，不触发 sanitize-html 的 Math.random()，完全兼容 Next.js prerender） */
+export function templatePreviewHtml(template: ResumeTemplate) {
+  return renderPageHtml(
+    {
+      layout: template.layout,
+      sections: template.sections,
+    },
+    { sanitize: false },
+  );
 }
 
 export function summarizeResume(resume: YizhiResume): ResumeSummary {
@@ -80,6 +110,7 @@ export function summarizeResume(resume: YizhiResume): ResumeSummary {
     title: resume.metadata.title,
     preview: {
       html: resumePreviewHtml(resume),
+      pageCount: resume.pages?.length ?? 1,
       pagePadding: resume.design.pagePadding,
       fontSize: resume.design.fontSize,
       lineHeight: resume.design.lineHeight,
@@ -116,9 +147,12 @@ export function parseResumeDocument(value: unknown): YizhiResume | null {
       createdAt: new Date(created).toISOString(),
       updatedAt: new Date(updated).toISOString(),
     },
-    sections: parsed.data.sections.map((section) => ({
-      ...section,
-      content: sanitizeResumeHtml(section.content),
+    pages: parsed.data.pages.map((page) => ({
+      ...page,
+      sections: page.sections.map((section) => ({
+        ...section,
+        content: sanitizeResumeHtml(section.content),
+      })),
     })),
     design: {
       ...parsed.data.design,

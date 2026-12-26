@@ -10,24 +10,28 @@ import { arrayMove } from "@dnd-kit/sortable";
 import type React from "react";
 import { useCallback, useMemo } from "react";
 import { useResumeTitle } from "@/hooks/use-resume-title";
-import { useSidebarResize } from "@/hooks/use-sidebar-resize";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { useResumeStore } from "@/store/resume";
-import type { ResumeSection } from "@/types/resume";
+import { MAX_RESUME_PAGES, type ResumePage } from "@/types/resume";
 
 export function useA4Canvas() {
   const {
     resume,
     isPaddingHighlight,
-    setSidebarWidth,
+    setActivePageId,
     setActiveSectionId,
+    setBlurMode,
+    setSidebarWidth,
+    addPage,
+    removePage,
     addDefaultSection,
-    reorderSections,
+    updatePages,
   } = useResumeStore();
   const setFocusedTarget = useActiveEditorStore(
     (state) => state.setFocusedTarget,
   );
   const { isBlurMode, previewScale } = resume.settings;
+  const { pages, design } = resume;
 
   const {
     title,
@@ -39,32 +43,13 @@ export function useA4Canvas() {
     handleKeyDown: onTitleKeyDown,
   } = useResumeTitle();
 
-  const handleFocusColumnDivider = useCallback(() => {
-    setActiveSectionId(null);
-    setFocusedTarget("columnDivider");
-  }, [setActiveSectionId, setFocusedTarget]);
-
-  const { isResizing, handlePointerDownResize } = useSidebarResize({
-    onClick: handleFocusColumnDivider,
-  });
-
-  const { layout, sections, design } = resume;
-  const isSplitMode = layout.sidebarWidth > 0;
-
-  // 模块按槽位分类过滤
-  const sidebarSections = useMemo(
-    () => sections.filter((s) => s.visible && s.slot === "sidebar"),
-    [sections],
-  );
-
-  const mainSections = useMemo(
-    () => sections.filter((s) => s.visible && s.slot === "main"),
-    [sections],
-  );
-
-  const singleSections = useMemo(
-    () => sections.filter((s) => s.visible),
-    [sections],
+  const handleFocusColumnDivider = useCallback(
+    (pageId: string) => {
+      setActivePageId(pageId);
+      setActiveSectionId(null);
+      setFocusedTarget("columnDivider");
+    },
+    [setActivePageId, setActiveSectionId, setFocusedTarget],
   );
 
   // dnd-kit 传感器配置：移动 5px 激活，避免点击文本时误触拖拽
@@ -76,7 +61,7 @@ export function useA4Canvas() {
     }),
   );
 
-  // 拖拽结束处理：支持同栏排序与跨栏穿梭
+  // 拖拽结束处理：支持同页排序、同页跨栏穿梭，以及跨页拖拽模块
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event;
@@ -85,62 +70,101 @@ export function useA4Canvas() {
       const activeId = String(active.id);
       const overId = String(over.id);
 
-      const oldIndex = sections.findIndex((s) => s.id === activeId);
-      const newIndex = sections.findIndex((s) => s.id === overId);
+      let sourcePageIdx = -1;
+      let sourceSecIdx = -1;
+      let targetPageIdx = -1;
+      let targetSecIdx = -1;
 
-      if (oldIndex !== -1 && newIndex !== -1) {
-        const targetSlot = sections[newIndex].slot;
-        let updated: ResumeSection[] = [...sections];
+      pages.forEach((page, pIdx) => {
+        const sIdx = page.sections.findIndex((s) => s.id === activeId);
+        if (sIdx !== -1) {
+          sourcePageIdx = pIdx;
+          sourceSecIdx = sIdx;
+        }
+        const tIdx = page.sections.findIndex((s) => s.id === overId);
+        if (tIdx !== -1) {
+          targetPageIdx = pIdx;
+          targetSecIdx = tIdx;
+        }
+      });
 
-        // 若跨槽位拖动，同步其 slot 属性
-        if (updated[oldIndex].slot !== targetSlot) {
-          updated[oldIndex] = {
-            ...updated[oldIndex],
+      if (sourcePageIdx === -1 || targetPageIdx === -1) return;
+
+      if (sourcePageIdx === targetPageIdx) {
+        const page = pages[sourcePageIdx];
+        const targetSlot = page.sections[targetSecIdx].slot;
+        const nextSections = [...page.sections];
+        if (nextSections[sourceSecIdx].slot !== targetSlot) {
+          nextSections[sourceSecIdx] = {
+            ...nextSections[sourceSecIdx],
             slot: targetSlot,
           };
         }
-
-        updated = arrayMove(updated, oldIndex, newIndex);
-        reorderSections(updated);
+        const reordered = arrayMove(nextSections, sourceSecIdx, targetSecIdx);
+        const nextPages = pages.map((item, idx) =>
+          idx === sourcePageIdx ? { ...item, sections: reordered } : item,
+        );
+        updatePages(nextPages);
+        return;
       }
+
+      // 跨页移动模块
+      const movingSection = pages[sourcePageIdx].sections[sourceSecIdx];
+      const targetSlot = pages[targetPageIdx].sections[targetSecIdx].slot;
+      const moved = { ...movingSection, slot: targetSlot };
+
+      const nextPages: ResumePage[] = pages.map((page, idx) => {
+        if (idx === sourcePageIdx) {
+          return {
+            ...page,
+            sections: page.sections.filter((s) => s.id !== activeId),
+          };
+        }
+        if (idx === targetPageIdx) {
+          const inserted = [...page.sections];
+          inserted.splice(targetSecIdx, 0, moved);
+          return { ...page, sections: inserted };
+        }
+        return page;
+      });
+      updatePages(nextPages);
     },
-    [sections, reorderSections],
+    [pages, updatePages],
   );
 
-  // 布局模式切换快捷方法
-  const setSingleColumn = useCallback(() => {
-    setSidebarWidth(0);
-  }, [setSidebarWidth]);
+  const setSingleColumn = useCallback(
+    (pageId: string) => {
+      setActivePageId(pageId);
+      setSidebarWidth(0, pageId);
+    },
+    [setActivePageId, setSidebarWidth],
+  );
 
-  const setDoubleColumn = useCallback(() => {
-    if (!isSplitMode) {
-      setSidebarWidth(180);
-    }
-  }, [isSplitMode, setSidebarWidth]);
+  const setDoubleColumn = useCallback(
+    (pageId: string) => {
+      setActivePageId(pageId);
+      const page = pages.find((p) => p.id === pageId);
+      if (page && page.layout.sidebarWidth <= 0) {
+        setSidebarWidth(180, pageId);
+      }
+    },
+    [pages, setActivePageId, setSidebarWidth],
+  );
 
-  // 添加模块快捷方法
   const handleAddSection = useCallback(
-    (slot: "main" | "sidebar") => {
-      return addDefaultSection(slot);
+    (slot: "main" | "sidebar", pageId: string) => {
+      return addDefaultSection(slot, pageId);
     },
     [addDefaultSection],
   );
 
-  // 外层包裹缩放容器样式
-  const containerStyle = useMemo<React.CSSProperties>(
-    () => ({
-      width: `${794 * previewScale}px`,
-      minHeight: `${1123 * previewScale}px`,
-    }),
-    [previewScale],
-  );
-
-  // A4 物理画布样式
+  // 每张 A4 物理画布的共用基础样式（锁定严格 794px × 1123px，不被内容撑高）
   const paperStyle = useMemo<React.CSSProperties>(
     () =>
       ({
         width: "794px",
-        minHeight: "1123px",
+        height: "1123px",
+        overflow: "clip",
         transform: `scale(${previewScale})`,
         transformOrigin: "top left",
         padding: `${design.pagePadding}mm`,
@@ -162,7 +186,6 @@ export function useA4Canvas() {
     ],
   );
 
-  // 画布字体 class
   const paperFontClass = useMemo(() => {
     if (design.fontFamily === "serif") return "font-serif";
     if (design.fontFamily === "mono") return "font-mono";
@@ -171,24 +194,21 @@ export function useA4Canvas() {
 
   return {
     resume,
-    layout,
-    sections,
+    pages,
+    canAddPage: pages.length < MAX_RESUME_PAGES,
     design,
-    isSplitMode,
     isBlurMode,
+    setBlurMode,
     isPaddingHighlight,
     previewScale,
-    sidebarSections,
-    mainSections,
-    singleSections,
     sensors,
     handleDragEnd,
+    handleFocusColumnDivider,
     setSingleColumn,
     setDoubleColumn,
     handleAddSection,
-    isResizing,
-    handlePointerDownResize,
-    containerStyle,
+    addPage,
+    removePage,
     paperStyle,
     paperFontClass,
     // 标题编辑状态与动作

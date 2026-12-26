@@ -20,15 +20,11 @@ export const RightPanel: React.FC = () => {
   const isJsonEditorEnabled = useResumeStore(
     (state) => state.resume.settings.isJsonEditorEnabled,
   );
-  const showAiContent = useResumeStore(
-    (state) => state.resume.settings.showAiContent !== false,
-  );
   const activeTab = useResumeStore(
     (state) => state.resume.settings.rightPanelTab,
   );
   const setActiveTab = useResumeStore((state) => state.setRightPanelTab);
   const jsonWasEnabled = useRef(isJsonEditorEnabled);
-  const aiWasShown = useRef(showAiContent);
 
   const {
     width,
@@ -39,57 +35,29 @@ export const RightPanel: React.FC = () => {
     handleDoubleClickResize,
   } = useRightPanelResize();
 
-  // 刚打开 JSON 编辑时切到该标签；关掉后如果还停在 JSON，回到 AI
+  // 刚打开 JSON 编辑时切到该标签；关掉后回到 AI
   useEffect(() => {
     if (isJsonEditorEnabled && !jsonWasEnabled.current) {
       setIsCollapsed(false);
       setActiveTab("json");
-    } else if (!isJsonEditorEnabled && activeTab === "json" && showAiContent) {
+    } else if (!isJsonEditorEnabled && activeTab === "json") {
       setActiveTab("ai");
     }
     jsonWasEnabled.current = isJsonEditorEnabled;
-  }, [
-    isJsonEditorEnabled,
-    showAiContent,
-    setIsCollapsed,
-    activeTab,
-    setActiveTab,
-  ]);
+  }, [isJsonEditorEnabled, setIsCollapsed, activeTab, setActiveTab]);
 
-  // 打开「显示AI内容」时切到 AI；关掉后如果开启了 JSON 则切到 JSON
-  useEffect(() => {
-    if (showAiContent && !aiWasShown.current) {
-      setIsCollapsed(false);
-      setActiveTab("ai");
-    } else if (!showAiContent && activeTab === "ai" && isJsonEditorEnabled) {
-      setActiveTab("json");
-    }
-    aiWasShown.current = showAiContent;
-  }, [
-    showAiContent,
-    isJsonEditorEnabled,
-    setIsCollapsed,
-    activeTab,
-    setActiveTab,
-  ]);
-
-  // 兼容旧数据里遗留的 design / insert / sections 标签值
   useEffect(() => {
     if (activeTab !== "ai" && activeTab !== "json") {
-      setActiveTab(showAiContent ? "ai" : "json");
+      setActiveTab("ai");
     }
-  }, [activeTab, showAiContent, setActiveTab]);
+  }, [activeTab, setActiveTab]);
 
   const availableTabs: TabItem[] = [
-    ...(showAiContent
-      ? [
-          {
-            id: "ai" as const,
-            title: "AI 助手",
-            icon: Sparkles,
-          },
-        ]
-      : []),
+    {
+      id: "ai",
+      title: "AI 助手",
+      icon: Sparkles,
+    },
     ...(isJsonEditorEnabled
       ? [
           {
@@ -101,18 +69,9 @@ export const RightPanel: React.FC = () => {
       : []),
   ];
 
-  // AI 与 JSON 均关闭时彻底隐藏右侧面板，把完整画布留给简历
-  if (availableTabs.length === 0) {
-    return null;
-  }
-
-  const effectiveTab: RightPanelTab = availableTabs.some(
-    (tab) => tab.id === activeTab,
-  )
-    ? activeTab
-    : availableTabs[0].id;
-
-  const isSingleAiOnly = showAiContent && !isJsonEditorEnabled;
+  const effectiveTab: RightPanelTab =
+    activeTab === "json" && isJsonEditorEnabled ? "json" : "ai";
+  const isSingleAiOnly = !isJsonEditorEnabled;
 
   const handleTabClick = (tabId: RightPanelTab) => {
     if (isCollapsed) {
@@ -176,39 +135,33 @@ export const RightPanel: React.FC = () => {
             isCollapsed ? "justify-center" : "justify-between"
           }`}
         >
-          {!isCollapsed &&
-            (availableTabs.length > 1 ? (
-              <div className="flex items-center gap-1">
-                {availableTabs.map((tab) => {
-                  const Icon = tab.icon;
-                  const isActive = effectiveTab === tab.id;
-                  return (
-                    <Button
-                      key={tab.id}
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      data-testid={tab.id === "ai" ? "ai-tab" : undefined}
-                      onClick={() => handleTabClick(tab.id)}
-                      className={`h-7 gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                        isActive
-                          ? "bg-slate-900 text-white hover:bg-slate-800 hover:text-white"
-                          : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                      }`}
-                      title={tab.title}
-                    >
-                      <Icon className="size-3.5" />
-                      <span>{tab.title}</span>
-                    </Button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 px-1 text-xs font-medium text-slate-800">
-                <FileCode className="size-3.5 text-slate-600" />
-                <span>JSON 编辑</span>
-              </div>
-            ))}
+          {!isCollapsed && (
+            <div className="flex items-center gap-1">
+              {availableTabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = effectiveTab === tab.id;
+                return (
+                  <Button
+                    key={tab.id}
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-testid={tab.id === "ai" ? "ai-tab" : undefined}
+                    onClick={() => handleTabClick(tab.id)}
+                    className={`h-7 gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-slate-900 text-white hover:bg-slate-800 hover:text-white"
+                        : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                    }`}
+                    title={tab.title}
+                  >
+                    <Icon className="size-3.5" />
+                    <span>{tab.title}</span>
+                  </Button>
+                );
+              })}
+            </div>
+          )}
 
           {collapseButton}
         </div>
@@ -242,20 +195,18 @@ export const RightPanel: React.FC = () => {
         </div>
       )}
 
-      {/* 主体：保留 AiPanel 挂载以维持对话与流式状态 */}
+      {/* 主体：始终保持 AI 助手挂载 */}
       {!isCollapsed && (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-          {showAiContent && (
-            <div
-              className={`flex-1 flex-col min-h-0 overflow-hidden ${
-                effectiveTab === "ai" ? "flex" : "hidden"
-              }`}
-            >
-              <AiPanel
-                trailingAction={isSingleAiOnly ? collapseButton : undefined}
-              />
-            </div>
-          )}
+          <div
+            className={`flex-1 flex-col min-h-0 overflow-hidden ${
+              effectiveTab === "ai" ? "flex" : "hidden"
+            }`}
+          >
+            <AiPanel
+              trailingAction={isSingleAiOnly ? collapseButton : undefined}
+            />
+          </div>
           {isJsonEditorEnabled && (
             <div
               className={`flex-1 flex-col min-h-0 overflow-hidden ${

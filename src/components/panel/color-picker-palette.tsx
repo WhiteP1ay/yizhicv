@@ -1,7 +1,7 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { Check, ChevronDown, Palette, Plus, RotateCcw, X } from "lucide-react";
+import { Check, ChevronDown, Plus, RotateCcw, X } from "lucide-react";
 import type React from "react";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -145,10 +145,7 @@ export const ColorPickerPalette: React.FC<ColorPickerPaletteProps> = ({
 
   return (
     <div className={cn("flex items-center justify-between gap-2", className)}>
-      <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
-        <Palette className="size-3 text-slate-400" />
-        <span>{label}</span>
-      </span>
+      <span className="text-[11px] font-medium text-slate-600">{label}</span>
 
       <Popover.Root>
         <Popover.Trigger

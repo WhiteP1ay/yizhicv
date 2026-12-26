@@ -85,9 +85,12 @@ export const ContextInspector: React.FC = () => {
   const showLayoutInspector = useResumeStore(
     (state) => state.resume.settings.showLayoutInspector !== false,
   );
-  const isSplitMode = useResumeStore(
-    (state) => state.resume.layout.sidebarWidth > 0,
-  );
+  const isSplitMode = useResumeStore((state) => {
+    const page =
+      state.resume.pages.find((p) => p.id === state.activePageId) ??
+      state.resume.pages[0];
+    return (page?.layout.sidebarWidth ?? 0) > 0;
+  });
   const setActiveSectionId = useResumeStore(
     (state) => state.setActiveSectionId,
   );

@@ -6,6 +6,7 @@ import { useResumeStore } from "@/store/resume";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/types/resume";
 
 interface UseSidebarResizeOptions {
+  pageId: string;
   minWidth?: number;
   maxWidth?: number;
   snapThreshold?: number;
@@ -13,17 +14,9 @@ interface UseSidebarResizeOptions {
   onClick?: () => void;
 }
 
-/**
- * A4 画布侧边栏拖拽中线尺寸调节 Hook
- *
- * 核心特性：
- * 1. 视口缩放感知：自动补偿 previewScale 缩放比例，保证拖拽物理位移 1:1 响应；
- * 2. 磁吸阈值判定：向左拖动低于 snapThreshold 时自动吸附至 0px（纯单栏文档流）；
- * 3. 边界安全钳位：范围限制在 minWidth ~ maxWidth 之间；
- * 4. 健壮的生命周期清理：组件卸载或手势中断时自动清理全局 pointer 监听与样式。
- */
-export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
+export function useSidebarResize(options: UseSidebarResizeOptions) {
   const {
+    pageId,
     minWidth = SIDEBAR_MIN_WIDTH,
     maxWidth = SIDEBAR_MAX_WIDTH,
     snapThreshold = 70,
@@ -33,6 +26,8 @@ export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
 
   const { resume, setSidebarWidth } = useResumeStore();
   const { previewScale } = resume.settings;
+  const pageSidebarWidth =
+    resume.pages.find((p) => p.id === pageId)?.layout.sidebarWidth ?? 0;
   const [isResizing, setIsResizing] = useState(false);
 
   const activeMoveHandlerRef = useRef<((e: PointerEvent) => void) | null>(null);
@@ -65,8 +60,8 @@ export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
       if (e.button !== 0) return;
 
       const startX = e.clientX;
-      const currentWidth = resume.layout.sidebarWidth;
-      const startWidth = currentWidth > 0 ? currentWidth : defaultExpandWidth;
+      const startWidth =
+        pageSidebarWidth > 0 ? pageSidebarWidth : defaultExpandWidth;
       let moved = false;
 
       setIsResizing(true);
@@ -84,13 +79,13 @@ export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
 
         // 磁吸阈值：拉到阈值以内自动吸附为 0（纯单栏）
         if (nextWidth < snapThreshold) {
-          setSidebarWidth(0);
+          setSidebarWidth(0, pageId);
         } else {
           const clamped = Math.min(
             maxWidth,
             Math.max(minWidth, Math.round(nextWidth)),
           );
-          setSidebarWidth(clamped);
+          setSidebarWidth(clamped, pageId);
         }
       };
 
@@ -108,7 +103,8 @@ export function useSidebarResize(options: UseSidebarResizeOptions = {}) {
       document.addEventListener("pointerup", onPointerUp);
     },
     [
-      resume.layout.sidebarWidth,
+      pageId,
+      pageSidebarWidth,
       defaultExpandWidth,
       previewScale,
       snapThreshold,

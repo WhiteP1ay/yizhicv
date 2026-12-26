@@ -36,7 +36,10 @@
   .cv-editor-body,
   [data-testid="canvas-workspace"],
   .cv-canvas-stage,
-  .cv-paper-frame {
+  .cv-paper-frame,
+  #cv-print-target,
+  .cv-page-wrapper,
+  .cv-paper-scale-box {
     display: block !important;
     position: static !important;
     width: auto !important;
@@ -44,27 +47,46 @@
     min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
+    gap: 0 !important;
     overflow: visible !important;
     background: white !important;
     transform: none !important;
   }
 
-  /* 纯净 A4 纸张目标 */
-  #cv-print-target {
+  /* 每张 A4 纸严格锁定 210mm × 297mm 独立分页打印，最后一页不追加空白页 */
+  .cv-page-a4 {
     display: flex !important;
     flex-direction: column !important;
     transform: none !important;
     box-shadow: none !important;
     margin: 0 !important;
     width: 210mm !important;
-    min-height: 297mm !important;
+    height: 297mm !important;
+    max-height: 297mm !important;
+    overflow: hidden !important;
     padding: var(--cv-page-padding, 16mm) !important;
     background: white !important;
+    break-after: page;
+    page-break-after: always;
   }
 
-  /* 脱敏模式保持模糊 */
+  .cv-page-wrapper:last-of-type .cv-page-a4 {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  /* 脱敏模式保持纯强模糊（含脱敏文字与脱敏图片） */
   .cv-preview-blur .cv-blur-mark {
-    filter: blur(4px) !important;
+    background: transparent !important;
+    text-decoration: none !important;
+    filter: blur(6.5px) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .cv-preview-blur .cv-image-frame[data-blur="true"] .cv-image-el,
+  .cv-preview-blur img[data-blur="true"] {
+    filter: blur(10px) !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

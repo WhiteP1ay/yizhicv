@@ -27,6 +27,10 @@ export interface ResumeTemplate {
   sections: ResumeSection[];
 }
 
+function blurSpan(text: string) {
+  return `<span data-blur="true" class="cv-blur-mark">${text}</span>`;
+}
+
 function sideRow(leftHtml: string, rightHtml: string, leftPct = 74) {
   return `<table data-layout="side" data-left="${leftPct}" class="cv-side-layout" style="--cv-side-left: ${leftPct};"><tbody><tr><td style="vertical-align: middle;">${leftHtml}</td><td style="vertical-align: middle;">${rightHtml}</td></tr></tbody></table>`;
 }
@@ -40,8 +44,8 @@ function headerWithPhoto(options: {
 }) {
   const { name, roleLine, contactLine, avatarSrc, photoWidth = 76 } = options;
   return sideRow(
-    `<h1>${name}</h1><p><strong>${roleLine}</strong></p><p>${contactLine}</p>`,
-    `<img src="${avatarSrc}" alt="个人证件照" width="${photoWidth}" data-alignment="right" data-display="block" class="cv-image-block" />`,
+    `<h1>${blurSpan(name)}</h1><p><strong>${roleLine}</strong></p><p>${contactLine}</p>`,
+    `<img src="${avatarSrc}" alt="个人证件照" width="${photoWidth}" data-alignment="right" data-display="block" data-blur="true" class="cv-image-block" />`,
     78,
   );
 }
@@ -55,8 +59,8 @@ function sidebarProfileWithPhoto(options: {
 }) {
   const { name, role, metaLines, avatarSrc, photoWidth = 88 } = options;
   return [
-    `<img src="${avatarSrc}" alt="个人证件照" width="${photoWidth}" data-alignment="center" data-display="block" class="cv-image-block" />`,
-    `<h1 style="text-align: center;">${name}</h1>`,
+    `<img src="${avatarSrc}" alt="个人证件照" width="${photoWidth}" data-alignment="center" data-display="block" data-blur="true" class="cv-image-block" />`,
+    `<h1 style="text-align: center;">${blurSpan(name)}</h1>`,
     `<p style="text-align: center;"><strong>${role}</strong></p>`,
     `<p>${metaLines.join("<br/>")}</p>`,
   ].join("");
@@ -343,9 +347,9 @@ export const RESUME_TEMPLATES: ResumeTemplate[] = [
           role: "资深前端 / 全栈工程师",
           metaLines: [
             "男 · 7 年经验 · 北京",
-            "138 0000 8143",
-            "linzhixing@example.com",
-            "whitemeta.example.cn",
+            blurSpan("138 0000 8143"),
+            blurSpan("linzhixing@example.com"),
+            blurSpan("whitemeta.example.cn"),
           ],
           avatarSrc: "/images/avatars/avatar-classic.svg",
           photoWidth: 88,
@@ -429,8 +433,7 @@ export const RESUME_TEMPLATES: ResumeTemplate[] = [
         content: headerWithPhoto({
           name: "陈景行",
           roleLine: "高级全栈工程师 · 7 年工作经验 · 期望城市：北京 / 上海",
-          contactLine:
-            "男 · 本科 · 138 0000 8143 · chenjingxing@example.com · github.com/chenjx",
+          contactLine: `男 · 本科 · ${blurSpan("138 0000 8143")} · ${blurSpan("chenjingxing@example.com")} · ${blurSpan("github.com/chenjx")}`,
           avatarSrc: "/images/avatars/avatar-blue.svg",
           photoWidth: 74,
         }),
@@ -505,8 +508,7 @@ export const RESUME_TEMPLATES: ResumeTemplate[] = [
         content: headerWithPhoto({
           name: "苏晚晴",
           roleLine: "资深前端架构师 · 7 年经验 · 期望城市：北京 · 全日制本科",
-          contactLine:
-            "139 0000 6218 · suwanqing@example.com · 个人主页：suwanqing.example.cn",
+          contactLine: `${blurSpan("139 0000 6218")} · ${blurSpan("suwanqing@example.com")} · 个人主页：${blurSpan("suwanqing.example.cn")}`,
           avatarSrc: "/images/avatars/avatar-navy.svg",
           photoWidth: 74,
         }),
@@ -583,9 +585,9 @@ export const RESUME_TEMPLATES: ResumeTemplate[] = [
           role: "前端架构 / AI 应用工程师",
           metaLines: [
             "7 年经验 · 上海 / 北京",
-            "136 0000 9402",
-            "xuqinghe@example.com",
-            "github.com/xuqinghe",
+            blurSpan("136 0000 9402"),
+            blurSpan("xuqinghe@example.com"),
+            blurSpan("github.com/xuqinghe"),
           ],
           avatarSrc: "/images/avatars/avatar-emerald.svg",
           photoWidth: 82,
@@ -661,13 +663,11 @@ export function buildResumeFromTemplate(
       updatedAt: now,
       language: "zh",
     },
-    layout: { ...template.layout },
     settings: {
       ...defaultResume.settings,
       customColors: [...defaultResume.settings.customColors],
       configCards: { ...defaultResume.settings.configCards },
     },
-    sections: template.sections.map((section) => ({ ...section })),
     design: {
       ...defaultResume.design,
       themeColor: template.themeColor,
@@ -678,5 +678,12 @@ export function buildResumeFromTemplate(
       pagePadding: template.pagePadding,
       customCss: template.customCss,
     },
+    pages: [
+      {
+        id: "page_1",
+        layout: { ...template.layout },
+        sections: template.sections.map((section) => ({ ...section })),
+      },
+    ],
   };
 }

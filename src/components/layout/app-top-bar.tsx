@@ -5,7 +5,6 @@ import {
   Check,
   Code2,
   Download,
-  EyeOff,
   FileCode,
   FilePlus,
   Files,
@@ -15,7 +14,6 @@ import {
   Save,
   Settings,
   Sliders,
-  Sparkles,
   Terminal,
   Trash2,
   Undo2,
@@ -44,6 +42,7 @@ import { Separator } from "@/components/ui/separator";
 import { useResumeFileActions } from "@/hooks/use-resume-file-actions";
 import { useResumeHistory } from "@/hooks/use-resume-history";
 import { useResumeSave } from "@/hooks/use-resume-save";
+import { flushResumeBeforeNavigate } from "@/lib/client/resume-library";
 import { useSettingsDialog } from "@/store/api-key-dialog";
 import { useResumeStore } from "@/store/resume";
 
@@ -61,21 +60,10 @@ export const AppTopBar: React.FC = () => {
     }
   }, []);
 
-  const {
-    toggleJsonEditor,
-    toggleBlurMode,
-    setShowAiContent,
-    setShowLayoutInspector,
-    setImageTrayOpen,
-    resume,
-  } = useResumeStore();
-  const {
-    isJsonEditorEnabled,
-    isBlurMode,
-    showAiContent,
-    showLayoutInspector,
-    imageTrayOpen,
-  } = resume.settings;
+  const { toggleJsonEditor, setShowLayoutInspector, setImageTrayOpen, resume } =
+    useResumeStore();
+  const { isJsonEditorEnabled, showLayoutInspector, imageTrayOpen } =
+    resume.settings;
 
   const {
     fileInputRef,
@@ -111,7 +99,14 @@ export const AppTopBar: React.FC = () => {
             </MenubarTrigger>
             <MenubarContent className="min-w-44 text-xs">
               <MenubarItem
-                onClick={() => router.push("/list")}
+                onClick={() => {
+                  void (async () => {
+                    await flushResumeBeforeNavigate(
+                      useResumeStore.getState().resume,
+                    );
+                    router.push("/list");
+                  })();
+                }}
                 className="text-xs gap-2 cursor-pointer"
               >
                 <Files className="size-3.5 text-slate-500" />
@@ -255,15 +250,6 @@ export const AppTopBar: React.FC = () => {
                 <span>版面</span>
               </MenubarCheckboxItem>
               <MenubarCheckboxItem
-                checked={showAiContent !== false}
-                onCheckedChange={(checked) => setShowAiContent(checked)}
-                className="text-xs cursor-pointer"
-                data-testid="show-ai-content"
-              >
-                <Sparkles className="size-3.5 text-slate-500 mr-1" />
-                <span>显示AI内容</span>
-              </MenubarCheckboxItem>
-              <MenubarCheckboxItem
                 checked={imageTrayOpen}
                 onCheckedChange={(checked) => setImageTrayOpen(checked)}
                 className="text-xs cursor-pointer"
@@ -272,17 +258,9 @@ export const AppTopBar: React.FC = () => {
                 <span>图片备选</span>
               </MenubarCheckboxItem>
               <MenubarSeparator />
-              <MenubarCheckboxItem
-                checked={isBlurMode}
-                onCheckedChange={toggleBlurMode}
-                className="text-xs cursor-pointer"
-              >
-                <EyeOff className="size-3.5 text-slate-500 mr-1" />
-                <span>隐藏敏感内容</span>
-              </MenubarCheckboxItem>
               <MenubarSub>
                 <MenubarSubTrigger className="text-xs cursor-pointer">
-                  {/* 复选项内容从 pl-7 起排，子菜单触发器只有 px-1.5，补上差值后图标与「隐藏敏感内容」左缘、行高中线一致 */}
+                  {/* 复选项内容从 pl-7 起排，子菜单触发器只有 px-1.5，补上差值后图标与上方复选项左缘对齐 */}
                   <Terminal className="ml-[1.375rem] size-3.5 self-center text-slate-500 mr-1" />
                   <span>开发者</span>
                 </MenubarSubTrigger>

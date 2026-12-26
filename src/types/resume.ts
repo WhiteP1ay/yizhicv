@@ -23,6 +23,7 @@ export type ResumeSection = z.infer<typeof resumeSectionSchema>;
 
 export const SIDEBAR_MIN_WIDTH = 120;
 export const SIDEBAR_MAX_WIDTH = 400;
+export const MAX_RESUME_PAGES = 2;
 
 export const columnDividerStyleSchema = z.enum(["solid", "dashed"]);
 export type ColumnDividerStyle = z.infer<typeof columnDividerStyleSchema>;
@@ -39,6 +40,21 @@ export const resumeLayoutSchema = z.object({
 });
 export type ResumeLayout = z.infer<typeof resumeLayoutSchema>;
 
+export const defaultLayout: ResumeLayout = {
+  sidebarWidth: 260,
+  dividerWidth: 1,
+  dividerColor: "#e2e8f0",
+  dividerStyle: "solid",
+  dividerLength: "content",
+};
+
+export const resumePageSchema = z.object({
+  id: z.string(),
+  layout: resumeLayoutSchema.default(defaultLayout),
+  sections: z.array(resumeSectionSchema).default([]),
+});
+export type ResumePage = z.infer<typeof resumePageSchema>;
+
 export const rightPanelTabSchema = z.preprocess(
   (value) =>
     value === "sections" || value === "design" || value === "insert"
@@ -54,8 +70,6 @@ export const resumeSettingsSchema = z.object({
   rightPanelTab: rightPanelTabSchema,
   previewScale: z.number().min(0.4).max(1.4).default(0.88),
   isBlurMode: z.boolean().default(false),
-  /** 右侧面板里的 AI 标签，默认显示 */
-  showAiContent: z.boolean().default(true),
   /** 画布右侧上下文检查器是否常驻显示「版面」标签 */
   showLayoutInspector: z.boolean().default(true),
   isJsonEditorEnabled: z.boolean().default(false),
@@ -100,14 +114,12 @@ export const yizhiResumeSchema = z.object({
     updatedAt: z.string(),
     language: z.enum(["zh", "en"]).default("zh"),
   }),
-  layout: resumeLayoutSchema,
   settings: resumeSettingsSchema.default({
     rightPanelWidth: 336,
     isRightPanelCollapsed: false,
     rightPanelTab: "ai",
     previewScale: 0.88,
     isBlurMode: false,
-    showAiContent: true,
     showLayoutInspector: true,
     isJsonEditorEnabled: false,
     imageTrayOpen: false,
@@ -116,8 +128,8 @@ export const yizhiResumeSchema = z.object({
     configCards: {},
     customColors: [null, null, null, null, null],
   }),
-  sections: z.array(resumeSectionSchema).default([]),
   design: resumeDesignSchema,
+  pages: z.array(resumePageSchema).min(1).max(MAX_RESUME_PAGES),
 });
 export type YizhiResume = z.infer<typeof yizhiResumeSchema>;
 
@@ -141,13 +153,13 @@ export const SECTION_PRESETS: Record<string, SectionPreset> = {
     defaultSlot: "main",
     initialContent: `
 <div class="cv-profile-card text-center pb-2">
-  <h1 class="tracking-tight">求职者</h1>
+  <h1 class="tracking-tight"><span data-blur="true" class="cv-blur-mark">求职者</span></h1>
   <p class="text-base font-medium text-slate-600 mt-1">资深前端全栈工程师</p>
   <div class="cv-contacts-wrap flex flex-wrap justify-center items-center gap-x-4 gap-y-1 mt-2 text-sm text-slate-600">
-    <span>📱 138-0000-0000</span>
-    <span>✉️ me@example.com</span>
+    <span>📱 <span data-blur="true" class="cv-blur-mark">138-0000-0000</span></span>
+    <span>✉️ <span data-blur="true" class="cv-blur-mark">me@example.com</span></span>
     <span>📍 北京</span>
-    <span>🌐 github.com</span>
+    <span>🌐 <span data-blur="true" class="cv-blur-mark">github.com</span></span>
   </div>
 </div>
 `.trim(),
@@ -252,10 +264,10 @@ export function getResumeExportName(resume: YizhiResume): string {
   if (resume.metadata.title && resume.metadata.title !== "未命名") {
     return resume.metadata.title;
   }
-  const firstContent = resume.sections[0]?.content || "";
-  const match = firstContent.match(/<h1[^>]*>([^<]+)<\/h1>/i);
+  const firstContent = resume.pages[0]?.sections[0]?.content || "";
+  const match = firstContent.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
   if (match?.[1]) {
-    const rawName = match[1].trim();
+    const rawName = match[1].replace(/<[^>]+>/g, "").trim();
     if (rawName && rawName !== "求职者") {
       return `${rawName}_简历`;
     }
@@ -272,16 +284,9 @@ export const defaultResume: YizhiResume = {
   metadata: {
     id: "cv_default",
     title: "未命名",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
     language: "zh",
-  },
-  layout: {
-    sidebarWidth: 260,
-    dividerWidth: 1,
-    dividerColor: "#e2e8f0",
-    dividerStyle: "solid",
-    dividerLength: "content",
   },
   settings: {
     rightPanelWidth: 336,
@@ -289,7 +294,6 @@ export const defaultResume: YizhiResume = {
     rightPanelTab: "ai",
     previewScale: 0.88,
     isBlurMode: false,
-    showAiContent: true,
     showLayoutInspector: true,
     isJsonEditorEnabled: false,
     imageTrayOpen: false,
@@ -298,48 +302,6 @@ export const defaultResume: YizhiResume = {
     configCards: {},
     customColors: [null, null, null, null, null],
   },
-  sections: [
-    {
-      id: "sec_profile",
-      slot: SECTION_PRESETS.profile.defaultSlot,
-      visible: true,
-      content: SECTION_PRESETS.profile.initialContent,
-      surface: "none",
-      fullBleed: false,
-    },
-    {
-      id: "sec_experience",
-      slot: SECTION_PRESETS.experience.defaultSlot,
-      visible: true,
-      content: SECTION_PRESETS.experience.initialContent,
-      surface: "none",
-      fullBleed: false,
-    },
-    {
-      id: "sec_project",
-      slot: SECTION_PRESETS.project.defaultSlot,
-      visible: true,
-      content: SECTION_PRESETS.project.initialContent,
-      surface: "none",
-      fullBleed: false,
-    },
-    {
-      id: "sec_education",
-      slot: SECTION_PRESETS.education.defaultSlot,
-      visible: true,
-      content: SECTION_PRESETS.education.initialContent,
-      surface: "none",
-      fullBleed: false,
-    },
-    {
-      id: "sec_skills",
-      slot: SECTION_PRESETS.skill.defaultSlot,
-      visible: true,
-      content: SECTION_PRESETS.skill.initialContent,
-      surface: "none",
-      fullBleed: false,
-    },
-  ],
   design: {
     themeColor: "#0f172a",
     headingStyle: "plain",
@@ -350,4 +312,52 @@ export const defaultResume: YizhiResume = {
     pagePadding: 16,
     customCss: "",
   },
+  pages: [
+    {
+      id: "page_1",
+      layout: { ...defaultLayout },
+      sections: [
+        {
+          id: "sec_profile",
+          slot: SECTION_PRESETS.profile.defaultSlot,
+          visible: true,
+          content: SECTION_PRESETS.profile.initialContent,
+          surface: "none",
+          fullBleed: false,
+        },
+        {
+          id: "sec_experience",
+          slot: SECTION_PRESETS.experience.defaultSlot,
+          visible: true,
+          content: SECTION_PRESETS.experience.initialContent,
+          surface: "none",
+          fullBleed: false,
+        },
+        {
+          id: "sec_project",
+          slot: SECTION_PRESETS.project.defaultSlot,
+          visible: true,
+          content: SECTION_PRESETS.project.initialContent,
+          surface: "none",
+          fullBleed: false,
+        },
+        {
+          id: "sec_education",
+          slot: SECTION_PRESETS.education.defaultSlot,
+          visible: true,
+          content: SECTION_PRESETS.education.initialContent,
+          surface: "none",
+          fullBleed: false,
+        },
+        {
+          id: "sec_skills",
+          slot: SECTION_PRESETS.skill.defaultSlot,
+          visible: true,
+          content: SECTION_PRESETS.skill.initialContent,
+          surface: "none",
+          fullBleed: false,
+        },
+      ],
+    },
+  ],
 };

@@ -33,31 +33,34 @@ function summaryOf(row: {
   return {
     id: row.id,
     title: row.title,
-    preview: resume?.design
-      ? {
-          html: resumePreviewHtml(resume),
-          pagePadding: resume.design.pagePadding,
-          fontSize: resume.design.fontSize,
-          lineHeight: resume.design.lineHeight,
-          fontFamily: resume.design.fontFamily,
-          themeColor: resume.design.themeColor,
-          headingStyle: resume.design.headingStyle ?? "plain",
-          sectionGap: resume.design.sectionGap,
-          customCss: sanitizeCustomCss(resume.design.customCss ?? ""),
-          blur: Boolean(resume.settings?.isBlurMode),
-        }
-      : {
-          html: "",
-          pagePadding: 16,
-          fontSize: 10.5,
-          lineHeight: 1.45,
-          fontFamily: "sans" as const,
-          themeColor: "#0f172a",
-          headingStyle: "plain" as const,
-          sectionGap: 16,
-          customCss: "",
-          blur: false,
-        },
+    preview:
+      resume?.design && Array.isArray(resume.pages) && resume.pages.length > 0
+        ? {
+            html: resumePreviewHtml(resume),
+            pageCount: resume.pages.length,
+            pagePadding: resume.design.pagePadding,
+            fontSize: resume.design.fontSize,
+            lineHeight: resume.design.lineHeight,
+            fontFamily: resume.design.fontFamily,
+            themeColor: resume.design.themeColor,
+            headingStyle: resume.design.headingStyle ?? "plain",
+            sectionGap: resume.design.sectionGap,
+            customCss: sanitizeCustomCss(resume.design.customCss ?? ""),
+            blur: Boolean(resume.settings?.isBlurMode),
+          }
+        : {
+            html: "",
+            pageCount: 1,
+            pagePadding: 16,
+            fontSize: 10.5,
+            lineHeight: 1.45,
+            fontFamily: "sans" as const,
+            themeColor: "#0f172a",
+            headingStyle: "plain" as const,
+            sectionGap: 16,
+            customCss: "",
+            blur: false,
+          },
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
