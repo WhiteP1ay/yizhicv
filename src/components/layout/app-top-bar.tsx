@@ -259,7 +259,7 @@ export const AppTopBar: React.FC = () => {
                 className="text-xs cursor-pointer"
               >
                 <Images className="size-3.5 text-slate-500 mr-1" />
-                <span>备选</span>
+                <span>图片备选</span>
               </MenubarCheckboxItem>
               <MenubarSub>
                 <MenubarSubTrigger className="text-xs cursor-pointer">

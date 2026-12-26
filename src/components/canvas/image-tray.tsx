@@ -73,12 +73,12 @@ export const ImageTray: React.FC = () => {
         <button
           type="button"
           className="inline-flex size-5 items-center justify-center rounded text-slate-400 hover:bg-slate-200 hover:text-slate-700"
-          aria-label="关闭备选"
+          aria-label="关闭图片备选"
           onClick={() => setOpen(false)}
         >
           <X className="size-3" />
         </button>
-        <span className="text-xs font-medium text-slate-700">备选</span>
+        <span className="text-xs font-medium text-slate-700">图片备选</span>
       </header>
       <div className="max-h-80 space-y-1 overflow-auto p-1.5">
         {items.length === 0 ? (
