@@ -180,11 +180,11 @@ img {
 }
 .cv-image-frame.is-block,
 img.cv-image-block {
-  margin-top: 0 !important;
-  margin-bottom: 0.45rem !important;
+  margin-top: 0;
+  margin-bottom: 0.45rem;
 }
 table.cv-side-layout {
-  margin: 0.2em 0 0.15em !important;
+  margin: 0.2em 0 0.15em;
 }
 table.cv-side-layout td:last-child p {
   color: #64748b;
@@ -209,7 +209,7 @@ const BLUE_CARD_CSS = `
 }
 .cv-section-surface[data-surface="tint"] h1 {
   color: var(--cv-theme, #1d4ed8);
-  margin-top: 0 !important;
+  margin-top: 0;
 }
 .cv-section-surface[data-surface="tint"] img {
   border-radius: 8px;
@@ -218,10 +218,11 @@ const BLUE_CARD_CSS = `
 }
 .cv-section-surface[data-surface="tint"] .cv-image-frame.is-block,
 .cv-section-surface[data-surface="tint"] img.cv-image-block {
-  margin: 0 0 0 auto !important;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 table.cv-side-layout {
-  margin: 0.2em 0 0.15em !important;
+  margin: 0.2em 0 0.15em;
 }
 table.cv-side-layout td:first-child {
   padding-right: 10px;
@@ -245,9 +246,9 @@ const NAVY_BANNER_CSS = `
   box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--cv-theme, #1e3a8a) 40%, #ffffff);
 }
 .cv-section-surface[data-surface="solid"] h1 {
-  font-size: 1.9em !important;
+  font-size: 1.9em;
   letter-spacing: 0.02em;
-  margin-top: 0 !important;
+  margin-top: 0;
 }
 .cv-section-surface[data-surface="solid"] img {
   border-radius: 8px;
@@ -256,10 +257,11 @@ const NAVY_BANNER_CSS = `
 }
 .cv-section-surface[data-surface="solid"] .cv-image-frame.is-block,
 .cv-section-surface[data-surface="solid"] img.cv-image-block {
-  margin: 0 0 0 auto !important;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 table.cv-side-layout {
-  margin: 0.2em 0 0.15em !important;
+  margin: 0.2em 0 0.15em;
 }
 table.cv-side-layout td:first-child {
   padding-right: 10px;
@@ -293,15 +295,15 @@ const EMERALD_SPLIT_CSS = `
 }
 .cv-section-surface[data-surface="solid"] .cv-image-frame.is-block,
 .cv-section-surface[data-surface="solid"] img.cv-image-block {
-  margin-top: 0 !important;
-  margin-bottom: 0.5rem !important;
+  margin-top: 0;
+  margin-bottom: 0.5rem;
 }
 .cv-section-surface[data-surface="solid"] h1 {
-  font-size: 1.55em !important;
-  margin-bottom: 0.15em !important;
+  font-size: 1.55em;
+  margin-bottom: 0.15em;
 }
 table.cv-side-layout {
-  margin: 0.2em 0 0.15em !important;
+  margin: 0.2em 0 0.15em;
 }
 table.cv-side-layout td:last-child p {
   color: #64748b;

@@ -196,7 +196,11 @@ function sanitizeCssDeclaration(rawDecl: string): string | null {
   if (colon <= 0) return null;
 
   const prop = rawDecl.slice(0, colon).trim().toLowerCase();
-  const value = rawDecl.slice(colon + 1).trim();
+  // 禁止 !important，避免模板或 AI 自定义样式覆盖编辑器交互样式（如对齐、字号、打印规则）
+  const value = rawDecl
+    .slice(colon + 1)
+    .replace(/\s*!\s*important\s*$/i, "")
+    .trim();
   if (!prop || !value) return null;
   if (!CSS_PROP_NAME_RE.test(prop) || FORBIDDEN_CSS_PROPS.has(prop)) {
     return null;

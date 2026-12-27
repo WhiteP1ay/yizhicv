@@ -19,6 +19,8 @@ const ALLOWED_EXTS = new Set([
   "docx",
   "ppt",
   "pptx",
+  "html",
+  "htm",
   "txt",
   "md",
   "csv",
@@ -71,7 +73,10 @@ export const POST = withApiAuth(async (request, user) => {
   const ext = entry.name.split(".").pop()?.toLowerCase() ?? "";
   if (!ALLOWED_EXTS.has(ext)) {
     return NextResponse.json(
-      { message: "暂不支持该文件格式，请上传 PDF、Word、PPT、图片或文本文件" },
+      {
+        message:
+          "暂不支持该文件格式，请上传 PDF、Word、PPT、HTML、JSON、图片或文本文件",
+      },
       { status: 400 },
     );
   }

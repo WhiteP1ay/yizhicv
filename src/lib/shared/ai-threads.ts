@@ -16,6 +16,30 @@ export const aiFileAttachmentSchema = z.object({
 });
 export type AiFileAttachment = z.infer<typeof aiFileAttachmentSchema>;
 
+export const aiResumeEditSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  name: z.string().trim().min(1).max(64),
+  summary: z.string().trim().min(1).max(240),
+  ok: z.boolean(),
+});
+export type AiResumeEdit = z.infer<typeof aiResumeEditSchema>;
+
+export const aiChoiceOptionSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  label: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(240).optional(),
+  recommended: z.boolean().optional(),
+});
+export type AiChoiceOption = z.infer<typeof aiChoiceOptionSchema>;
+
+export const aiChoicePromptSchema = z.object({
+  question: z.string().trim().min(1).max(240),
+  multiSelect: z.boolean().default(false),
+  options: z.array(aiChoiceOptionSchema).min(2).max(6),
+  selectedIds: z.array(z.string().trim().min(1).max(64)).max(6).optional(),
+});
+export type AiChoicePrompt = z.infer<typeof aiChoicePromptSchema>;
+
 export const aiChatTurnSchema = z
   .object({
     id: z.uuid(),
@@ -30,8 +54,16 @@ export const aiChatTurnSchema = z
       .array(aiFileAttachmentSchema)
       .max(AI_MAX_FILES_PER_MESSAGE)
       .optional(),
+    edits: z.array(aiResumeEditSchema).max(32).optional(),
+    choices: aiChoicePromptSchema.optional(),
   })
-  .refine((turn) => turn.content.length > 0 || (turn.files?.length ?? 0) > 0);
+  .refine(
+    (turn) =>
+      turn.content.length > 0 ||
+      (turn.files?.length ?? 0) > 0 ||
+      (turn.edits?.length ?? 0) > 0 ||
+      Boolean(turn.choices),
+  );
 export type AiChatTurn = z.infer<typeof aiChatTurnSchema>;
 
 export const aiThreadSchema = z.object({

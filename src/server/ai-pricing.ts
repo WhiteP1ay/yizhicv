@@ -23,7 +23,7 @@ const MICRO_USD_PER_MILLION = {
 } as const;
 
 export const MIN_OUTPUT_TOKENS = 16;
-export const MAX_OUTPUT_TOKENS = 1024;
+export const MAX_OUTPUT_TOKENS = 16384;
 
 export type TokenPrices = {
   hit: bigint;

@@ -2,6 +2,11 @@ import { nanoid } from "nanoid";
 import { temporal } from "zundo";
 import { create } from "zustand";
 import { clearedResume } from "@/lib/shared/resume-document";
+import {
+  applyResumeToolCalls,
+  type ResumeToolCall,
+  type ResumeToolExecutionResult,
+} from "@/lib/shared/resume-ops";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { useWorkspaceStore } from "@/store/workspace";
 import {
@@ -55,6 +60,10 @@ interface ResumeState {
   removeSection: (id: string) => void;
   addDefaultSection: (slot: "main" | "sidebar", pageId?: string) => string;
   updatePages: (newPages: ResumePage[]) => void;
+  applyResumeOps: (calls: ResumeToolCall[]) => {
+    changed: boolean;
+    results: ResumeToolExecutionResult[];
+  };
   clearResume: () => void;
   importResume: (newResume: YizhiResume) => void;
 }
@@ -363,6 +372,39 @@ export const useResumeStore = create<ResumeState>()(
           set((state) => ({
             resume: touch(state.resume, { pages }),
           })),
+
+        applyResumeOps: (calls) => {
+          const current = get().resume;
+          const outcome = applyResumeToolCalls(current, calls);
+          if (outcome.changed) {
+            const validPageIds = new Set(
+              outcome.nextResume.pages.map((p) => p.id),
+            );
+            const nextActivePageId = validPageIds.has(get().activePageId)
+              ? get().activePageId
+              : (outcome.nextResume.pages[0]?.id ?? "page_1");
+
+            const activeSectionId =
+              useActiveEditorStore.getState().activeSectionId;
+            if (
+              activeSectionId &&
+              !outcome.nextResume.pages.some((p) =>
+                p.sections.some((s) => s.id === activeSectionId),
+              )
+            ) {
+              useActiveEditorStore.getState().setActiveEditor(null, null);
+            }
+
+            set({
+              resume: outcome.nextResume,
+              activePageId: nextActivePageId,
+            });
+          }
+          return {
+            changed: outcome.changed,
+            results: outcome.results,
+          };
+        },
 
         clearResume: () =>
           set((state) => {

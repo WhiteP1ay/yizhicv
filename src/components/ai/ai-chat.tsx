@@ -1,14 +1,25 @@
 "use client";
 
 import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   FileText,
+  FileUp,
   Globe,
+  ListChecks,
+  Loader2,
+  Maximize2,
+  Palette,
   Paperclip,
+  Play,
   Send,
   Sparkles,
   Square,
+  Undo2,
+  Wand2,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -30,18 +41,74 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
-import type { AiChatTurn, AiFileAttachment } from "@/lib/shared/ai-threads";
+import { measureCanvasMetrics } from "@/lib/client/measure-canvas";
+import type {
+  AiChatTurn,
+  AiChoicePrompt,
+  AiFileAttachment,
+  AiResumeEdit,
+} from "@/lib/shared/ai-threads";
+import {
+  buildResumeContextSnapshot,
+  parseAskUserOptionsCall,
+  type ResumeToolCall,
+} from "@/lib/shared/resume-ops";
+import { useActiveEditorStore } from "@/store/active-editor";
+import { useResumeStore } from "@/store/resume";
 
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_CHAT_API_TURNS = 40;
+const MAX_TOOL_ROUNDS = 10;
+const MAX_AUTO_CONTINUES = 2;
 const ACCEPTED_FILE_TYPES =
-  ".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.csv,.json,.xlsx,.epub,.png,.jpg,.jpeg,.webp,.gif";
+  ".pdf,.doc,.docx,.ppt,.pptx,.html,.htm,.txt,.md,.csv,.json,.xlsx,.epub,.png,.jpg,.jpeg,.webp,.gif";
+
+const IMPORT_RESUME_PROMPT =
+  "请完整读取我上传的旧简历文档，提取所有个人与经历信息，保留我当前画布的排版布局与设计风格（preserveStyle: true），按模块重构并润色美化后直接应用到简历中。";
+
+const TOOL_STATUS_LABELS: Record<string, string> = {
+  update_section: "正在修改简历模块…",
+  add_section: "正在新增简历模块…",
+  remove_section: "正在移除简历模块…",
+  reorder_sections: "正在调整模块顺序…",
+  update_design: "正在调整排版与设计样式…",
+  update_page_layout: "正在调整页面分栏布局…",
+  replace_resume: "正在重构美化整份简历…",
+  measure_canvas: "正在测量 A4 页面高度…",
+  ask_user_options: "正在整理可选方案…",
+};
+
+type WireChatMessage =
+  | {
+      role: "user";
+      content: string;
+      files?: AiFileAttachment[];
+    }
+  | {
+      role: "assistant";
+      content: string;
+      reasoning?: string;
+      toolCalls?: ResumeToolCall[];
+    }
+  | {
+      role: "tool";
+      toolCallId: string;
+      content: string;
+    };
 
 type PlatformEvent =
   | { type: "reasoning"; text: string }
   | { type: "delta"; text: string }
-  | { type: "done"; message: string; reasoning?: string; title?: string }
+  | { type: "tool_status"; name: string }
+  | {
+      type: "done";
+      message: string;
+      reasoning?: string;
+      toolCalls?: ResumeToolCall[];
+      finishReason?: string;
+      title?: string;
+    }
   | { type: "error"; message: string };
 
 function parsePlatformEvent(block: string): PlatformEvent | null {
@@ -55,18 +122,29 @@ function parsePlatformEvent(block: string): PlatformEvent | null {
 }
 
 type StreamOutcome =
-  | { message: string; reasoning: string; title?: string }
+  | {
+      message: string;
+      reasoning: string;
+      toolCalls?: ResumeToolCall[];
+      finishReason?: string;
+      title?: string;
+    }
   | { error: string; partial: string; reasoning: string };
 
 async function readPlatformStream(
   body: ReadableStream<Uint8Array>,
-  onUpdate: (next: { text: string; reasoning: string }) => void,
+  onUpdate: (next: {
+    text: string;
+    reasoning: string;
+    toolStatus: string | null;
+  }) => void,
 ): Promise<StreamOutcome> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let partial = "";
   let reasoning = "";
+  let toolStatus: string | null = null;
 
   const take = (block: string): StreamOutcome | null => {
     let event: PlatformEvent | null;
@@ -78,18 +156,25 @@ async function readPlatformStream(
     if (!event) return null;
     if (event.type === "reasoning") {
       reasoning += event.text;
-      onUpdate({ text: partial, reasoning });
+      onUpdate({ text: partial, reasoning, toolStatus });
       return null;
     }
     if (event.type === "delta") {
       partial += event.text;
-      onUpdate({ text: partial, reasoning });
+      onUpdate({ text: partial, reasoning, toolStatus });
+      return null;
+    }
+    if (event.type === "tool_status") {
+      toolStatus = TOOL_STATUS_LABELS[event.name] ?? "正在编辑简历…";
+      onUpdate({ text: partial, reasoning, toolStatus });
       return null;
     }
     if (event.type === "done") {
       return {
         message: event.message,
         reasoning: event.reasoning ?? reasoning,
+        toolCalls: event.toolCalls,
+        finishReason: event.finishReason,
         title: event.title,
       };
     }
@@ -112,6 +197,14 @@ async function readPlatformStream(
     if (outcome) return outcome;
   }
   return { error: "回复中断", partial, reasoning };
+}
+
+function waitTwoAnimationFrames(): Promise<void> {
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => resolve());
+    });
+  });
 }
 
 function ReasoningBlock({
@@ -151,6 +244,193 @@ function ReasoningBlock({
   );
 }
 
+function ResumeEditsCard({
+  edits,
+  canUndo,
+  undone,
+  onUndo,
+}: {
+  edits: AiResumeEdit[];
+  canUndo: boolean;
+  undone: boolean;
+  onUndo: () => void;
+}) {
+  const okCount = edits.filter((e) => e.ok).length;
+  return (
+    <div className="mb-2 rounded-lg border border-emerald-200/80 bg-emerald-50/60 px-2.5 py-2 text-[11px] text-slate-700">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-medium text-emerald-800">
+          <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+          <span>
+            {undone
+              ? "已撤销本次简历修改"
+              : okCount > 0
+                ? `已应用 ${okCount} 项简历修改`
+                : "简历修改未生效"}
+          </span>
+        </div>
+        {canUndo && !undone && okCount > 0 ? (
+          <button
+            type="button"
+            onClick={onUndo}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900 cursor-pointer"
+          >
+            <Undo2 className="size-3" />
+            <span>撤销</span>
+          </button>
+        ) : null}
+      </div>
+      <ul className="mt-1.5 space-y-1 border-t border-emerald-200/60 pt-1.5">
+        {edits.map((item) => (
+          <li key={item.id} className="flex items-start gap-1.5 leading-snug">
+            {item.ok ? (
+              <span className="mt-1 size-1.5 shrink-0 rounded-full bg-emerald-500" />
+            ) : (
+              <AlertCircle className="mt-0.5 size-3 shrink-0 text-amber-600" />
+            )}
+            <span className={item.ok ? "text-slate-700" : "text-amber-700"}>
+              {item.summary}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ChoicePromptCard({
+  choices,
+  disabled,
+  onSubmit,
+}: {
+  choices: AiChoicePrompt;
+  disabled: boolean;
+  onSubmit: (selectedIds: string[]) => void;
+}) {
+  const locked = Boolean(choices.selectedIds && choices.selectedIds.length > 0);
+  const [picked, setPicked] = useState<string[]>(choices.selectedIds ?? []);
+
+  useEffect(() => {
+    if (choices.selectedIds && choices.selectedIds.length > 0) {
+      setPicked(choices.selectedIds);
+    }
+  }, [choices.selectedIds]);
+
+  const toggleOption = (id: string) => {
+    if (locked || disabled) return;
+    if (!choices.multiSelect) {
+      setPicked([id]);
+      onSubmit([id]);
+      return;
+    }
+    setPicked((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id],
+    );
+  };
+
+  return (
+    <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 text-xs">
+      <div className="mb-2 flex items-center gap-1.5 font-medium text-slate-800">
+        <ListChecks className="size-3.5 shrink-0 text-slate-600" />
+        <span>{choices.question}</span>
+        {choices.multiSelect && !locked ? (
+          <span className="ml-auto text-[10px] font-normal text-slate-400">
+            可多选
+          </span>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        {choices.options.map((opt) => {
+          const isSelected = picked.includes(opt.id);
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              disabled={locked || disabled}
+              onClick={() => toggleOption(opt.id)}
+              className={`group flex w-full items-start gap-2 rounded-md border px-2.5 py-2 text-left transition-all ${
+                isSelected
+                  ? "border-slate-900 bg-slate-900 text-white"
+                  : locked
+                    ? "border-slate-200/70 bg-white/60 text-slate-400"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
+              } disabled:cursor-default`}
+            >
+              <span
+                className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded ${
+                  choices.multiSelect ? "rounded-sm" : "rounded-full"
+                } border ${
+                  isSelected
+                    ? "border-white bg-white text-slate-900"
+                    : "border-slate-300 bg-white text-transparent"
+                }`}
+              >
+                <Check className="size-2.5 stroke-[3]" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 font-medium leading-snug">
+                  <span>{opt.label}</span>
+                  {opt.recommended ? (
+                    <span
+                      className={`rounded px-1 py-0.5 text-[9px] font-semibold leading-none ${
+                        isSelected
+                          ? "bg-white/20 text-white"
+                          : "bg-blue-50 text-blue-700"
+                      }`}
+                    >
+                      推荐
+                    </span>
+                  ) : null}
+                </span>
+                {opt.description ? (
+                  <span
+                    className={`mt-0.5 block text-[11px] leading-snug ${
+                      isSelected ? "text-slate-200" : "text-slate-500"
+                    }`}
+                  >
+                    {opt.description}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {choices.multiSelect && !locked ? (
+        <div className="mt-2 flex justify-end">
+          <button
+            type="button"
+            disabled={disabled || picked.length === 0}
+            onClick={() => onSubmit(picked)}
+            className="inline-flex h-7 items-center gap-1 rounded-md bg-slate-900 px-3 text-[11px] font-medium text-white transition-colors hover:bg-slate-800 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+          >
+            <Check className="size-3" />
+            <span>确认选择并执行（{picked.length}）</span>
+          </button>
+        </div>
+      ) : null}
+
+      {!locked ? (
+        <p className="mt-1.5 text-[10px] text-slate-400">
+          点选上方方案即可自动执行，也可在下方输入框补充自定义要求
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+type StreamState = {
+  id: string;
+  text: string;
+  reasoning: string;
+  toolStatus: string | null;
+  edits: AiResumeEdit[];
+};
+
 export function AiChat({
   messages,
   pending,
@@ -170,23 +450,25 @@ export function AiChat({
   const [webSearch, setWebSearch] = useState(false);
   const [attachments, setAttachments] = useState<AiFileAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [stream, setStream] = useState<{
-    id: string;
-    text: string;
-    reasoning: string;
-  } | null>(null);
-  const streamRef = useRef<{
-    id: string;
-    text: string;
-    reasoning: string;
-  } | null>(null);
+  const [stream, setStream] = useState<StreamState | null>(null);
+  const [canContinueMessageId, setCanContinueMessageId] = useState<
+    string | null
+  >(null);
+  const [undoableMessageId, setUndoableMessageId] = useState<string | null>(
+    null,
+  );
+  const [undoStepsCount, setUndoStepsCount] = useState(0);
+  const [undoneMessageIds, setUndoneMessageIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const streamRef = useRef<StreamState | null>(null);
   const alive = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importFileInputRef = useRef<HTMLInputElement>(null);
 
-  const updateStream = (
-    next: { id: string; text: string; reasoning: string } | null,
-  ) => {
+  const updateStream = (next: StreamState | null) => {
     streamRef.current = next;
     setStream(next);
   };
@@ -199,15 +481,12 @@ export function AiChat({
     };
   }, []);
 
-  const uploadFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0 || uploading) return;
-    const remain = MAX_ATTACHMENTS - attachments.length;
-    if (remain <= 0) {
-      toast.error(`单条消息最多附加 ${MAX_ATTACHMENTS} 个文件`);
-      return;
-    }
-
-    const picked = Array.from(fileList).slice(0, remain);
+  const uploadPickedFiles = async (
+    fileList: FileList | null,
+    limit: number,
+  ): Promise<AiFileAttachment[]> => {
+    if (!fileList || fileList.length === 0 || uploading) return [];
+    const picked = Array.from(fileList).slice(0, limit);
     setUploading(true);
     try {
       const uploaded: AiFileAttachment[] = [];
@@ -236,13 +515,35 @@ export function AiChat({
           filename: payload.filename || file.name,
         });
       }
-      if (uploaded.length > 0 && alive.current) {
-        setAttachments((current) => [...current, ...uploaded]);
-      }
+      return uploaded;
     } catch {
       toast.error("文件上传失败");
+      return [];
     } finally {
       if (alive.current) setUploading(false);
+    }
+  };
+
+  const uploadFiles = async (fileList: FileList | null) => {
+    const remain = MAX_ATTACHMENTS - attachments.length;
+    if (remain <= 0) {
+      toast.error(`单条消息最多附加 ${MAX_ATTACHMENTS} 个文件`);
+      return;
+    }
+    const uploaded = await uploadPickedFiles(fileList, remain);
+    if (uploaded.length > 0 && alive.current) {
+      setAttachments((current) => [...current, ...uploaded]);
+    }
+  };
+
+  const handleImportResumeFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || pending || uploading) return;
+    const uploaded = await uploadPickedFiles(fileList, MAX_ATTACHMENTS);
+    if (uploaded.length > 0 && alive.current) {
+      void send({
+        overrideText: IMPORT_RESUME_PROMPT,
+        overrideFiles: uploaded,
+      });
     }
   };
 
@@ -250,29 +551,112 @@ export function AiChat({
     abortRef.current?.abort();
   };
 
-  const send = async () => {
-    const text = draft.trim();
-    if ((!text && attachments.length === 0) || pending || uploading) return;
+  const handleUndoEdits = (messageId: string) => {
+    if (messageId !== undoableMessageId || undoStepsCount <= 0) return;
+    const temporal = useResumeStore.temporal.getState();
+    for (let i = 0; i < undoStepsCount; i += 1) {
+      temporal.undo();
+    }
+    setUndoableMessageId(null);
+    setUndoStepsCount(0);
+    setUndoneMessageIds((prev) => new Set(prev).add(messageId));
+    toast.success("已撤销本次 AI 修改");
+  };
 
-    const currentFiles = attachments;
-    const isFirstTurn = messages.length === 0;
+  const buildCurrentResumeContext = () => {
+    const resume = useResumeStore.getState().resume;
+    const activeSectionId = useActiveEditorStore.getState().activeSectionId;
+    const canvasMetrics = measureCanvasMetrics();
+    return {
+      snapshotJson: buildResumeContextSnapshot({
+        resume,
+        activeSectionId,
+        canvasMetrics,
+      }),
+      activeSectionId,
+      canvasMetrics,
+    };
+  };
+
+  const handleChoiceSelect = (
+    messageId: string,
+    choices: AiChoicePrompt,
+    selectedIds: string[],
+  ) => {
+    if (pending || uploading || selectedIds.length === 0) return;
+    const pickedOptions = choices.options.filter((opt) =>
+      selectedIds.includes(opt.id),
+    );
+    if (pickedOptions.length === 0) return;
+
+    const updatedMessages = messages.map((msg) =>
+      msg.id === messageId && msg.choices
+        ? { ...msg, choices: { ...msg.choices, selectedIds } }
+        : msg,
+    );
+
+    const summary = pickedOptions
+      .map((opt) =>
+        opt.description
+          ? `「${opt.label}」（${opt.description}）`
+          : `「${opt.label}」`,
+      )
+      .join("、");
+    const prompt = `我选择 ${summary}，请直接按此方案一次性完成修改并应用到简历。`;
+
+    void send({
+      overrideText: prompt,
+      baseMessages: updatedMessages,
+    });
+  };
+
+  const send = async (options?: {
+    overrideText?: string;
+    overrideFiles?: AiFileAttachment[];
+    baseMessages?: AiChatTurn[];
+  }) => {
+    const sourceMessages = options?.baseMessages ?? messages;
+    const text = (options?.overrideText ?? draft).trim();
+    const currentFiles = options?.overrideFiles ?? attachments;
+    if ((!text && currentFiles.length === 0) || pending || uploading) return;
+
+    const isFirstTurn = sourceMessages.length === 0;
     const userTurn: AiChatTurn = {
       id: crypto.randomUUID(),
       role: "user",
-      content: text || "请阅读并分析上传的文件。",
+      content: text || IMPORT_RESUME_PROMPT,
       ...(currentFiles.length > 0 ? { files: currentFiles } : {}),
     };
-    const history = [...messages, userTurn];
+    const history = [...sourceMessages, userTurn];
     onMessages(history);
-    setDraft("");
-    setAttachments([]);
+    if (!options?.overrideText) setDraft("");
+    if (!options?.overrideFiles) setAttachments([]);
     setError(null);
+    setCanContinueMessageId(null);
     onPending(true);
 
     const abort = new AbortController();
     abortRef.current = abort;
+    const replyId = crypto.randomUUID();
+    const collectedEdits: AiResumeEdit[] = [];
+    let appliedStoreSteps = 0;
+    let combinedReasoning = "";
+    let finalText = "";
+    let pendingChoices: AiChoicePrompt | undefined;
+    let generatedTitle: string | undefined;
+    let unfinishedDueToLimit = false;
+    let autoContinueCount = 0;
 
-    const commit = (replyId: string, content: string, reasoning?: string) => {
+    // 同一指令内的多轮 Tool Loop 固定首轮快照，确保 DeepSeek Prefix Cache 100% 命中且上下文不混乱
+    const initialResumeContext = buildCurrentResumeContext();
+
+    const commit = (
+      content: string,
+      reasoning?: string,
+      edits?: AiResumeEdit[],
+      choices?: AiChoicePrompt,
+      unfinished?: boolean,
+    ) => {
       if (!alive.current) return;
       onMessages([
         ...history,
@@ -281,91 +665,320 @@ export function AiChat({
           role: "assistant",
           content,
           ...(reasoning ? { reasoning } : {}),
+          ...(edits && edits.length > 0 ? { edits } : {}),
+          ...(choices ? { choices } : {}),
         },
       ]);
+      if (appliedStoreSteps > 0) {
+        setUndoableMessageId(replyId);
+        setUndoStepsCount(appliedStoreSteps);
+      }
+      setCanContinueMessageId(unfinished ? replyId : null);
       updateStream(null);
     };
 
     try {
-      // 后端单次对话接口上限 40 条上下文，截断发送最近窗口（保留完整本地历史）
-      const requestHistory = history.slice(-MAX_CHAT_API_TURNS);
-      const response = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: requestHistory.map((message) => ({
-            role: message.role,
-            content: message.content,
-            ...(message.files ? { files: message.files } : {}),
-          })),
-          thinking,
-          webSearch,
-          readUrl: true,
-          generateTitle: isFirstTurn,
-        }),
-        signal: abort.signal,
-      });
+      const baseHistory: WireChatMessage[] = history
+        .slice(-MAX_CHAT_API_TURNS)
+        .map((message) => ({
+          role: message.role,
+          content: message.content,
+          ...(message.role === "user" && message.files
+            ? { files: message.files }
+            : {}),
+        }));
+      const loopMessages: WireChatMessage[] = [...baseHistory];
 
-      if (response.headers.get("content-type")?.includes("text/event-stream")) {
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+        const response = await fetch("/api/ai/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: loopMessages,
+            resumeContext: initialResumeContext,
+            enableResumeTools: true,
+            thinking,
+            webSearch,
+            readUrl: true,
+            generateTitle: isFirstTurn && round === 0,
+          }),
+          signal: abort.signal,
+        });
+
+        if (
+          !response.headers.get("content-type")?.includes("text/event-stream")
+        ) {
+          const payload: { message?: string } = await response
+            .json()
+            .catch(() => ({}));
+          if (!response.ok) {
+            if (collectedEdits.length > 0 || finalText.trim()) {
+              commit(
+                finalText.trim() || "已完成部分简历修改。",
+                combinedReasoning.trim() || undefined,
+                collectedEdits,
+                undefined,
+                true,
+              );
+            }
+            setError(payload.message ?? "发送失败");
+          }
+          return;
+        }
+
         if (!response.ok || !response.body) {
           setError("发送失败");
           return;
         }
-        const replyId = crypto.randomUUID();
+
+        const reasoningPrefix = combinedReasoning
+          ? `${combinedReasoning}\n\n`
+          : "";
+        const textPrefix = finalText ? `${finalText}` : "";
+
         const streamed = await readPlatformStream(response.body, (next) => {
           if (!alive.current) return;
           updateStream({
             id: replyId,
-            text: next.text,
-            reasoning: next.reasoning,
+            text: next.text ? `${textPrefix}${next.text}` : textPrefix,
+            reasoning: next.reasoning
+              ? `${reasoningPrefix}${next.reasoning}`
+              : combinedReasoning,
+            toolStatus: next.toolStatus,
+            edits: [...collectedEdits],
           });
         });
+
         if (!alive.current) return;
-        if ("message" in streamed) {
-          commit(
-            replyId,
-            streamed.message.trim() || "（空回复）",
-            streamed.reasoning.trim() || undefined,
-          );
-          if (streamed.title) {
-            onTitleGenerated?.(streamed.title);
+
+        if (!("message" in streamed)) {
+          const partial = `${textPrefix}${streamed.partial}`.trim();
+          const reasoning =
+            `${reasoningPrefix}${streamed.reasoning}`.trim() || undefined;
+          if (partial || reasoning || collectedEdits.length > 0) {
+            commit(
+              partial ||
+                (collectedEdits.length > 0
+                  ? "已完成部分简历修改。"
+                  : "（已中断）"),
+              reasoning,
+              collectedEdits,
+              undefined,
+              true,
+            );
+          } else {
+            updateStream(null);
           }
+          setError(streamed.error);
           return;
         }
-        const partial = streamed.partial.trim();
-        const reasoning = streamed.reasoning.trim() || undefined;
-        if (partial || reasoning) {
-          commit(replyId, partial || "（已中断）", reasoning);
-        } else {
-          updateStream(null);
+
+        if (streamed.title) generatedTitle = streamed.title;
+        if (streamed.reasoning.trim()) {
+          combinedReasoning = `${reasoningPrefix}${streamed.reasoning}`.trim();
         }
-        setError(streamed.error);
-        return;
+        if (streamed.message) {
+          finalText = `${textPrefix}${streamed.message}`;
+        }
+
+        const toolCalls = streamed.toolCalls;
+        const truncatedByLength = streamed.finishReason === "length";
+
+        // 情况 A：本轮没有工具调用
+        if (!toolCalls || toolCalls.length === 0) {
+          // 若因 max_tokens 长度截断，自动无缝续写，避免用户手动打“继续”
+          if (
+            truncatedByLength &&
+            autoContinueCount < MAX_AUTO_CONTINUES &&
+            round < MAX_TOOL_ROUNDS - 1
+          ) {
+            autoContinueCount += 1;
+            loopMessages.push(
+              {
+                role: "assistant",
+                content: streamed.message,
+                ...(streamed.reasoning
+                  ? { reasoning: streamed.reasoning }
+                  : {}),
+              },
+              {
+                role: "user",
+                content:
+                  "请紧接上文继续完成尚未输出完的内容和工具修改，不要重复前面已经说过或改过的部分。",
+              },
+            );
+            updateStream({
+              id: replyId,
+              text: finalText,
+              reasoning: combinedReasoning,
+              toolStatus: "输出较长，正在自动续写…",
+              edits: [...collectedEdits],
+            });
+            continue;
+          }
+          if (truncatedByLength) {
+            unfinishedDueToLimit = true;
+          }
+          break;
+        }
+
+        // 情况 B：本轮包含工具调用（先拆分 ask_user_options、measure_canvas 与写操作）
+        const choiceCall = toolCalls.find(
+          (call) => call.name === "ask_user_options",
+        );
+        const writeCalls = toolCalls.filter(
+          (call) =>
+            call.name !== "measure_canvas" && call.name !== "ask_user_options",
+        );
+
+        const resultById = new Map<
+          string,
+          { ok: boolean; summary: string; data?: Record<string, unknown> }
+        >();
+
+        if (writeCalls.length > 0) {
+          updateStream({
+            id: replyId,
+            text: finalText,
+            reasoning: combinedReasoning,
+            toolStatus: "正在将修改应用到画布…",
+            edits: [...collectedEdits],
+          });
+
+          const applied = useResumeStore.getState().applyResumeOps(writeCalls);
+          if (applied.changed) {
+            appliedStoreSteps += 1;
+          }
+          for (const res of applied.results) {
+            resultById.set(res.id, {
+              ok: res.ok,
+              summary: res.summary,
+              data: res.data,
+            });
+            collectedEdits.push({
+              id: res.id,
+              name: res.name,
+              summary: res.summary,
+              ok: res.ok,
+            });
+          }
+          await waitTwoAnimationFrames();
+        }
+
+        // 若模型调用了 ask_user_options，渲染交互选项卡片并暂停等待用户点选
+        if (choiceCall) {
+          const parsedChoice = parseAskUserOptionsCall(choiceCall);
+          if (parsedChoice) {
+            pendingChoices = parsedChoice;
+            break;
+          }
+        }
+
+        const latestMetrics = measureCanvasMetrics();
+        const toolResultMessages: WireChatMessage[] = toolCalls.map((call) => {
+          if (call.name === "measure_canvas") {
+            return {
+              role: "tool",
+              toolCallId: call.id,
+              content: JSON.stringify({
+                ok: true,
+                canvasMetrics: latestMetrics,
+              }),
+            };
+          }
+          if (call.name === "ask_user_options") {
+            return {
+              role: "tool",
+              toolCallId: call.id,
+              content: JSON.stringify({
+                ok: false,
+                summary:
+                  "ask_user_options 参数格式无效，请检查 options 至少包含 2 项",
+              }),
+            };
+          }
+          const executed = resultById.get(call.id) ?? {
+            ok: false,
+            summary: "未执行",
+          };
+          const truncationHint =
+            !executed.ok && truncatedByLength
+              ? "（触发输出长度上限导致参数截断，请拆分成更小粒度的单模块 update_section 分步完成）"
+              : "";
+          return {
+            role: "tool",
+            toolCallId: call.id,
+            content: JSON.stringify({
+              ...executed,
+              summary: `${executed.summary}${truncationHint}`,
+              canvasMetrics: latestMetrics,
+            }),
+          };
+        });
+
+        loopMessages.push(
+          {
+            role: "assistant",
+            content: streamed.message,
+            ...(streamed.reasoning ? { reasoning: streamed.reasoning } : {}),
+            toolCalls,
+          },
+          ...toolResultMessages,
+        );
+
+        // 若已经是最后一轮仍未结束，标记未完成供一键继续
+        if (round === MAX_TOOL_ROUNDS - 1) {
+          unfinishedDueToLimit = true;
+          break;
+        }
+
+        // 工具执行完后重置临时文本展示，进入下一轮继续执行或总结
+        finalText = "";
+        updateStream({
+          id: replyId,
+          text: "",
+          reasoning: combinedReasoning,
+          toolStatus: "已应用修改，正在继续执行…",
+          edits: [...collectedEdits],
+        });
       }
 
-      const payload: { message?: string } = await response
-        .json()
-        .catch(() => ({}));
-      if (!response.ok) {
-        setError(payload.message ?? "发送失败");
+      const fallbackReply = pendingChoices
+        ? ""
+        : collectedEdits.length > 0
+          ? "已将修改应用到你的简历画布。"
+          : "（空回复）";
+      commit(
+        finalText.trim() || fallbackReply,
+        combinedReasoning || undefined,
+        collectedEdits,
+        pendingChoices,
+        unfinishedDueToLimit,
+      );
+      if (generatedTitle) {
+        onTitleGenerated?.(generatedTitle);
       }
     } catch {
       if (!alive.current) return;
       if (abort.signal.aborted) {
         const current = streamRef.current;
         updateStream(null);
-        if (current && (current.text.trim() || current.reasoning.trim())) {
-          onMessages([
-            ...history,
-            {
-              id: current.id,
-              role: "assistant",
-              content: current.text.trim() || "（已停止生成）",
-              ...(current.reasoning.trim()
-                ? { reasoning: current.reasoning.trim() }
-                : {}),
-            },
-          ]);
+        if (
+          current &&
+          (current.text.trim() ||
+            current.reasoning.trim() ||
+            current.edits.length > 0)
+        ) {
+          commit(
+            current.text.trim() ||
+              (current.edits.length > 0
+                ? "已停止生成（前面已应用的修改保留在画布中）。"
+                : "（已停止生成）"),
+            current.reasoning.trim() || undefined,
+            current.edits,
+            undefined,
+            true,
+          );
         }
         return;
       }
@@ -376,7 +989,50 @@ export function AiChat({
     }
   };
 
-  const rows: AiChatTurn[] =
+  const quickActions = [
+    {
+      key: "import",
+      label: "导入旧简历并美化",
+      description: "支持 Word / PDF / PPT / HTML / JSON，沿用当前排版重构",
+      icon: FileUp,
+      onClick: () => importFileInputRef.current?.click(),
+    },
+    {
+      key: "fit-one-page",
+      label: "一键压进一页 A4",
+      description: "自动检测超页并精简文案与间距",
+      icon: Maximize2,
+      onClick: () =>
+        void send({
+          overrideText:
+            "请检查当前 A4 画布高度与溢出情况，在不丢失核心亮点的前提下精简冗余表达并微调排版参数，使简历刚好完整排入一页 A4 且不溢出。",
+        }),
+    },
+    {
+      key: "star-polish",
+      label: "STAR 深度润色",
+      description: "用结果导向和量化表达重写工作与项目经历",
+      icon: Wand2,
+      onClick: () =>
+        void send({
+          overrideText:
+            "请用 STAR 法则深度润色我的工作经历与项目经历，突出核心技术方案与成果价值并直接更新到画布；缺少真实数据的位置请提醒我补充，不要编造数字。",
+        }),
+    },
+    {
+      key: "redesign",
+      label: "升级整体排版设计",
+      description: "内容不变，用设计系统提升视觉层次与美感",
+      icon: Palette,
+      onClick: () =>
+        void send({
+          overrideText:
+            "请保持我的简历核心经历内容不变，充分利用一纸简历的排版与设计系统，帮我升级整体配色、标题风格、分栏或模块卡片层次，让视觉更专业耐看。",
+        }),
+    },
+  ];
+
+  const rows: (AiChatTurn & { toolStatus?: string | null })[] =
     stream && !messages.some((message) => message.id === stream.id)
       ? [
           ...messages,
@@ -385,6 +1041,8 @@ export function AiChat({
             role: "assistant",
             content: stream.text,
             ...(stream.reasoning ? { reasoning: stream.reasoning } : {}),
+            ...(stream.edits.length > 0 ? { edits: stream.edits } : {}),
+            toolStatus: stream.toolStatus,
           },
         ]
       : messages;
@@ -399,6 +1057,17 @@ export function AiChat({
         className="hidden"
         onChange={(event) => {
           void uploadFiles(event.target.files);
+          event.target.value = "";
+        }}
+      />
+      <input
+        ref={importFileInputRef}
+        type="file"
+        multiple
+        accept={ACCEPTED_FILE_TYPES}
+        className="hidden"
+        onChange={(event) => {
+          void handleImportResumeFiles(event.target.files);
           event.target.value = "";
         }}
       />
@@ -429,14 +1098,66 @@ export function AiChat({
                           {message.reasoning ? (
                             <ReasoningBlock
                               text={message.reasoning}
-                              streaming={isStreaming && !message.content}
+                              streaming={
+                                isStreaming &&
+                                !message.content &&
+                                !message.toolStatus
+                              }
                             />
+                          ) : null}
+                          {message.edits && message.edits.length > 0 ? (
+                            <ResumeEditsCard
+                              edits={message.edits}
+                              canUndo={
+                                !pending && message.id === undoableMessageId
+                              }
+                              undone={undoneMessageIds.has(message.id)}
+                              onUndo={() => handleUndoEdits(message.id)}
+                            />
+                          ) : null}
+                          {isStreaming && message.toolStatus ? (
+                            <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600">
+                              <Loader2 className="size-3 animate-spin text-slate-500" />
+                              <span>{message.toolStatus}</span>
+                            </div>
                           ) : null}
                           {message.content ? (
                             <AssistantMarkdown
                               streaming={isStreaming}
                               text={message.content}
                             />
+                          ) : null}
+                          {message.choices ? (
+                            <ChoicePromptCard
+                              choices={message.choices}
+                              disabled={pending || uploading}
+                              onSubmit={(selectedIds) =>
+                                handleChoiceSelect(
+                                  message.id,
+                                  message.choices as AiChoicePrompt,
+                                  selectedIds,
+                                )
+                              }
+                            />
+                          ) : null}
+                          {!pending &&
+                          !isStreaming &&
+                          message.id === canContinueMessageId ? (
+                            <div className="mt-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void send({
+                                    overrideText:
+                                      "请继续完成刚才尚未做完的修改步骤，不要重复已完成的部分。",
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
+                              >
+                                <Play className="size-3 fill-current" />
+                                <span>继续未完成任务</span>
+                              </button>
+                            </div>
                           ) : null}
                         </MessageContent>
                       </Message>
@@ -472,9 +1193,39 @@ export function AiChat({
             </MessageScrollerContent>
           </MessageScrollerViewport>
           {rows.length === 0 ? (
-            <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[11px] text-slate-400">
-              发一条消息、贴个岗位链接，或上传旧简历开始对话
-            </p>
+            <div className="absolute inset-0 flex flex-col items-center justify-center px-4">
+              <div className="w-full max-w-[300px] space-y-2">
+                <p className="text-center text-[11px] text-slate-400">
+                  AI 可直接编辑左侧画布，支持随时 ⌘Z 撤销
+                </p>
+                <div className="grid gap-1.5">
+                  {quickActions.map((action) => {
+                    const Icon = action.icon;
+                    return (
+                      <button
+                        key={action.key}
+                        type="button"
+                        disabled={pending || uploading}
+                        onClick={action.onClick}
+                        className="group flex items-start gap-2.5 rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-left transition-all hover:border-slate-300 hover:bg-slate-50/80 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+                      >
+                        <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 group-hover:bg-slate-900 group-hover:text-white transition-colors">
+                          <Icon className="size-3.5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-medium text-slate-800">
+                            {action.label}
+                          </span>
+                          <span className="block text-[10px] leading-snug text-slate-500">
+                            {action.description}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           ) : null}
           <MessageScrollerButton />
         </MessageScroller>
@@ -525,7 +1276,7 @@ export function AiChat({
             data-testid="ai-chat-input"
             value={draft}
             rows={2}
-            placeholder="输入消息，支持贴链接或上传简历文件…"
+            placeholder="让 AI 修改文案、调整排版，或上传旧简历一键美化…"
             className="max-h-28 text-xs"
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -547,12 +1298,23 @@ export function AiChat({
               <button
                 type="button"
                 disabled={pending || uploading}
-                title="上传 PDF、Word、PPT、图片或文本文件"
+                title="上传 PDF、Word、PPT、HTML、JSON、图片或文本文件"
                 onClick={() => fileInputRef.current?.click()}
                 className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
               >
                 <Paperclip className="size-3.5" />
                 {uploading ? <span>上传中</span> : null}
+              </button>
+
+              <button
+                type="button"
+                disabled={pending || uploading}
+                title="一键上传旧简历（Word/PDF/PPT/HTML/JSON），按当前排版重构美化"
+                onClick={() => importFileInputRef.current?.click()}
+                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+              >
+                <FileUp className="size-3" />
+                <span>导入美化</span>
               </button>
 
               <button

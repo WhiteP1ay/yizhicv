@@ -5,6 +5,7 @@ import {
   AI_MAX_MESSAGE_CHARS,
   aiFileAttachmentSchema,
 } from "@/lib/shared/ai-threads";
+import { RESUME_AI_TOOLS, type ResumeToolCall } from "@/lib/shared/resume-ops";
 import { AiFileAccessError, verifyUserAiFiles } from "@/server/ai-files";
 import {
   beginDirectUse,
@@ -16,6 +17,10 @@ import {
   type TokenPrices,
   type TokenUsage,
 } from "@/server/ai-pricing";
+import {
+  buildDynamicResumeContextNote,
+  RESUME_SYSTEM_PROMPT,
+} from "@/server/ai-prompts";
 import { withApiAuth } from "@/server/api-auth";
 import {
   DeepSeekApiError,
@@ -26,9 +31,18 @@ import {
 import { checkRateLimit } from "@/server/rate-limit";
 import { readJsonObject } from "@/server/request-json";
 
-const chatMessageSchema = z
+const MAX_RESUME_SNAPSHOT_CHARS = 120_000;
+const MAX_TOOL_ARGS_CHARS = 80_000;
+
+const toolCallInputSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  name: z.string().trim().min(1).max(64),
+  arguments: z.string().max(MAX_TOOL_ARGS_CHARS),
+});
+
+const userMessageSchema = z
   .object({
-    role: z.enum(["user", "assistant"]),
+    role: z.literal("user"),
     content: z.string().trim().max(AI_MAX_MESSAGE_CHARS),
     files: z
       .array(aiFileAttachmentSchema)
@@ -38,20 +52,80 @@ const chatMessageSchema = z
   .refine((turn) => turn.content.length > 0 || (turn.files?.length ?? 0) > 0)
   .transform(
     (turn): DeepSeekChatInput => ({
-      role: turn.role,
+      role: "user",
       content: turn.content || "请阅读并分析上传的文件。",
-      ...(turn.role === "user" && turn.files?.length
-        ? { files: turn.files }
-        : {}),
+      ...(turn.files?.length ? { files: turn.files } : {}),
     }),
   );
+
+const assistantMessageSchema = z
+  .object({
+    role: z.literal("assistant"),
+    content: z.string().max(AI_MAX_MESSAGE_CHARS).default(""),
+    reasoning: z
+      .string()
+      .max(AI_MAX_MESSAGE_CHARS * 2)
+      .optional(),
+    toolCalls: z.array(toolCallInputSchema).max(20).optional(),
+  })
+  .refine(
+    (turn) =>
+      turn.content.trim().length > 0 || (turn.toolCalls?.length ?? 0) > 0,
+  )
+  .transform(
+    (turn): DeepSeekChatInput => ({
+      role: "assistant",
+      content: turn.content,
+      ...(turn.reasoning ? { reasoning: turn.reasoning } : {}),
+      ...(turn.toolCalls?.length ? { toolCalls: turn.toolCalls } : {}),
+    }),
+  );
+
+const toolResultMessageSchema = z
+  .object({
+    role: z.literal("tool"),
+    toolCallId: z.string().trim().min(1).max(128),
+    content: z.string().trim().min(1).max(AI_MAX_MESSAGE_CHARS),
+  })
+  .transform(
+    (turn): DeepSeekChatInput => ({
+      role: "tool",
+      toolCallId: turn.toolCallId,
+      content: turn.content,
+    }),
+  );
+
+const chatMessageSchema = z.union([
+  userMessageSchema,
+  assistantMessageSchema,
+  toolResultMessageSchema,
+]);
+
+const canvasMetricSchema = z.object({
+  pageId: z.string().max(64),
+  pageIndex: z.number().int().min(0).max(4),
+  overflowPx: z.number().min(0).max(20_000),
+  heightRatio: z.number().min(0).max(20),
+  sectionCount: z.number().int().min(0).max(200),
+});
+
+const resumeContextSchema = z.object({
+  snapshotJson: z.string().min(2).max(MAX_RESUME_SNAPSHOT_CHARS),
+  activeSectionId: z.string().max(64).nullable().optional(),
+  canvasMetrics: z.array(canvasMetricSchema).max(4).optional(),
+});
 
 const chatRequestSchema = z.object({
   messages: z
     .array(chatMessageSchema)
     .min(1)
-    .max(40)
-    .refine((list) => list[list.length - 1]?.role === "user"),
+    .max(52)
+    .refine((list) => {
+      const last = list[list.length - 1];
+      return last?.role === "user" || last?.role === "tool";
+    }),
+  resumeContext: resumeContextSchema.optional(),
+  enableResumeTools: z.boolean().default(true),
   thinking: z.boolean().default(false),
   webSearch: z.boolean().default(false),
   readUrl: z.boolean().default(true),
@@ -80,10 +154,13 @@ function failureMessage(error: unknown): { status: number; message: string } {
 type PlatformEvent =
   | { type: "reasoning"; text: string }
   | { type: "delta"; text: string }
+  | { type: "tool_status"; name: string }
   | {
       type: "done";
       message: string;
       reasoning?: string;
+      toolCalls?: ResumeToolCall[];
+      finishReason?: string;
       title?: string;
       balancePicoCny: string;
     }
@@ -94,6 +171,9 @@ function platformStreamResponse(options: {
   requestId: string;
   apiKey: string;
   messages: DeepSeekChatInput[];
+  systemPrompt?: string;
+  resumeContextNote?: string;
+  enableResumeTools: boolean;
   estimatedInputTokens: number;
   hasExpensiveTools: boolean;
   maxTokens: number;
@@ -109,6 +189,8 @@ function platformStreamResponse(options: {
   let finished = false;
   let emittedText = "";
   let emittedReasoning = "";
+  let emittedToolCalls: ResumeToolCall[] = [];
+  let finishReason: string | undefined;
   let generatedTitle: string | undefined;
   let reportedUsage: TokenUsage | null = null;
 
@@ -120,10 +202,23 @@ function platformStreamResponse(options: {
         );
       };
 
+      const totalOutputChars = () =>
+        emittedText.length +
+        emittedReasoning.length +
+        emittedToolCalls.reduce(
+          (sum, call) => sum + call.name.length + call.arguments.length,
+          0,
+        );
+
       try {
         for await (const chunk of streamDeepSeekChat({
           apiKey: options.apiKey,
           messages: options.messages,
+          systemPrompt: options.systemPrompt,
+          resumeContextNote: options.resumeContextNote,
+          functionTools: options.enableResumeTools
+            ? RESUME_AI_TOOLS
+            : undefined,
           maxTokens: options.maxTokens,
           thinking: options.thinking,
           webSearch: options.webSearch,
@@ -137,6 +232,12 @@ function platformStreamResponse(options: {
           } else if (chunk.type === "delta") {
             emittedText += chunk.text;
             send({ type: "delta", text: chunk.text });
+          } else if (chunk.type === "tool_status") {
+            send({ type: "tool_status", name: chunk.name });
+          } else if (chunk.type === "tool_calls") {
+            emittedToolCalls = chunk.calls;
+          } else if (chunk.type === "finish_reason") {
+            finishReason = chunk.reason;
           } else if (chunk.type === "title") {
             generatedTitle = chunk.title;
           } else if (chunk.type === "usage") {
@@ -144,7 +245,7 @@ function platformStreamResponse(options: {
           }
         }
 
-        const totalEmittedChars = emittedText.length + emittedReasoning.length;
+        const totalEmittedChars = totalOutputChars();
         const usage: TokenUsage = reportedUsage ?? {
           prompt_tokens: options.estimatedInputTokens,
           prompt_cache_miss_tokens: options.estimatedInputTokens,
@@ -163,14 +264,17 @@ function platformStreamResponse(options: {
           type: "done",
           message: emittedText,
           ...(emittedReasoning ? { reasoning: emittedReasoning } : {}),
+          ...(emittedToolCalls.length > 0
+            ? { toolCalls: emittedToolCalls }
+            : {}),
+          ...(finishReason ? { finishReason } : {}),
           ...(generatedTitle ? { title: generatedTitle } : {}),
           balancePicoCny: settled.balancePicoCny.toString(),
         });
         controller.close();
       } catch (error) {
         if (!finished) {
-          const totalEmittedChars =
-            emittedText.length + emittedReasoning.length;
+          const totalEmittedChars = totalOutputChars();
           // 已输出内容，或附带文件/联网且客户端主动中断时，至少按估算输入扣费防白嫖
           const shouldChargePartial =
             totalEmittedChars > 0 ||
@@ -230,7 +334,7 @@ function platformStreamResponse(options: {
 }
 
 export const POST = withApiAuth(async (request, user) => {
-  const rate = checkRateLimit(`ai-chat:${user.id}`, 20, 60_000);
+  const rate = checkRateLimit(`ai-chat:${user.id}`, 30, 60_000);
   if (!rate.ok) {
     return NextResponse.json(
       { message: `请求太频繁，请 ${rate.retryAfterSeconds} 秒后再试` },
@@ -243,7 +347,15 @@ export const POST = withApiAuth(async (request, user) => {
     return NextResponse.json({ message: "消息格式不正确" }, { status: 400 });
   }
 
-  const { messages, thinking, webSearch, readUrl, generateTitle } = parsed.data;
+  const {
+    messages,
+    resumeContext,
+    enableResumeTools,
+    thinking,
+    webSearch,
+    readUrl,
+    generateTitle,
+  } = parsed.data;
 
   const apiKey = readPlatformKey();
   if (!apiKey) {
@@ -253,7 +365,7 @@ export const POST = withApiAuth(async (request, user) => {
   // 校验所有引用的 file_id 均属于当前用户，杜绝共享 DeepSeek 文件空间下的跨用户 IDOR
   const requestedFileIds: string[] = [];
   for (const m of messages) {
-    if (m.files) {
+    if (m.role === "user" && m.files) {
       for (const f of m.files) requestedFileIds.push(f.id);
     }
   }
@@ -270,14 +382,39 @@ export const POST = withApiAuth(async (request, user) => {
     return NextResponse.json({ message: "附件校验失败" }, { status: 503 });
   }
 
+  const systemPrompt = enableResumeTools ? RESUME_SYSTEM_PROMPT : undefined;
+  const resumeContextNote = resumeContext
+    ? buildDynamicResumeContextNote(resumeContext)
+    : undefined;
+
+  const tokenEstimateInputs: { content: string; fileBytes?: number[] }[] = [];
+  if (systemPrompt) {
+    tokenEstimateInputs.push({ content: systemPrompt });
+  }
+  if (resumeContextNote) {
+    tokenEstimateInputs.push({ content: resumeContextNote });
+  }
+  for (const m of messages) {
+    if (m.role === "user") {
+      tokenEstimateInputs.push({
+        content: m.content,
+        fileBytes: m.files?.map((f) => ownedFileBytes.get(f.id) ?? 0),
+      });
+    } else if (m.role === "assistant") {
+      const toolText =
+        m.toolCalls?.map((c) => `${c.name}${c.arguments}`).join("") ?? "";
+      tokenEstimateInputs.push({ content: `${m.content}${toolText}` });
+    } else {
+      tokenEstimateInputs.push({ content: m.content });
+    }
+  }
+
   const requestId = crypto.randomUUID();
-  const estimatedInputTokens = estimatePromptTokens(
-    messages.map((m) => ({
-      content: m.content,
-      fileBytes: m.files?.map((f) => ownedFileBytes.get(f.id) ?? 0),
-    })),
-    { webSearch, readUrl, thinking },
-  );
+  const estimatedInputTokens = estimatePromptTokens(tokenEstimateInputs, {
+    webSearch,
+    readUrl,
+    thinking,
+  });
   const started = await beginDirectUse({
     userId: user.id,
     requestId,
@@ -307,6 +444,9 @@ export const POST = withApiAuth(async (request, user) => {
       requestId,
       apiKey,
       messages,
+      systemPrompt,
+      resumeContextNote,
+      enableResumeTools,
       estimatedInputTokens,
       hasExpensiveTools: requestedFileIds.length > 0 || webSearch,
       maxTokens: started.maxTokens,

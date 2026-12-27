@@ -1,20 +1,39 @@
 import "server-only";
 
 import type { AiFileAttachment } from "@/lib/shared/ai-threads";
+import type {
+  DeepSeekFunctionTool,
+  ResumeToolCall,
+} from "@/lib/shared/resume-ops";
 import type { TokenUsage } from "@/server/ai-pricing";
 
 const MODEL = "deepseek-flash";
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
 
-export type DeepSeekChatInput = {
-  role: "user" | "assistant";
-  content: string;
-  files?: AiFileAttachment[];
-};
+export type DeepSeekChatInput =
+  | {
+      role: "user";
+      content: string;
+      files?: AiFileAttachment[];
+    }
+  | {
+      role: "assistant";
+      content: string;
+      reasoning?: string;
+      toolCalls?: ResumeToolCall[];
+    }
+  | {
+      role: "tool";
+      toolCallId: string;
+      content: string;
+    };
 
 export type DeepSeekStreamChunk =
   | { type: "reasoning"; text: string }
   | { type: "delta"; text: string }
+  | { type: "tool_status"; name: string }
+  | { type: "tool_calls"; calls: ResumeToolCall[] }
+  | { type: "finish_reason"; reason: string }
   | { type: "title"; title: string }
   | { type: "usage"; usage: TokenUsage };
 
@@ -56,20 +75,48 @@ function buildLatestReminder() {
   return `${year}-${month}-${day},${weekday},,Web,中文`;
 }
 
+type WireToolCall = {
+  id: string;
+  type: "function";
+  function: {
+    name: string;
+    arguments: string;
+  };
+};
+
 type WireMessage =
+  | { role: "system"; content: string }
   | { role: "latest_reminder"; content: string }
   | {
-      role: "user" | "assistant";
+      role: "user";
       content:
         | string
         | Array<
             { type: "file"; file_id: string } | { type: "text"; text: string }
           >;
+    }
+  | {
+      role: "assistant";
+      content: string;
+      reasoning_content?: string;
+      tool_calls?: WireToolCall[];
+    }
+  | {
+      role: "tool";
+      tool_call_id: string;
+      content: string;
     };
 
-function buildWireMessages(messages: DeepSeekChatInput[]): WireMessage[] {
+function buildWireMessages(
+  messages: DeepSeekChatInput[],
+  options: { systemPrompt?: string; resumeContextNote?: string },
+): WireMessage[] {
   const lastUserIndex = messages.findLastIndex((m) => m.role === "user");
   const result: WireMessage[] = [];
+
+  if (options.systemPrompt) {
+    result.push({ role: "system", content: options.systemPrompt });
+  }
 
   for (let i = 0; i < messages.length; i += 1) {
     const msg = messages[i];
@@ -81,18 +128,54 @@ function buildWireMessages(messages: DeepSeekChatInput[]): WireMessage[] {
       });
     }
 
-    if (msg.role === "user" && msg.files && msg.files.length > 0) {
-      const parts: Array<
-        { type: "file"; file_id: string } | { type: "text"; text: string }
-      > = msg.files.map((file) => ({
-        type: "file",
-        file_id: file.id,
-      }));
-      parts.push({ type: "text", text: msg.content });
-      result.push({ role: "user", content: parts });
-    } else {
-      result.push({ role: msg.role, content: msg.content });
+    if (msg.role === "user") {
+      const textContent =
+        i === lastUserIndex && options.resumeContextNote
+          ? `${msg.content}\n\n${options.resumeContextNote}`
+          : msg.content;
+
+      if (msg.files && msg.files.length > 0) {
+        const parts: Array<
+          { type: "file"; file_id: string } | { type: "text"; text: string }
+        > = msg.files.map((file) => ({
+          type: "file",
+          file_id: file.id,
+        }));
+        parts.push({ type: "text", text: textContent });
+        result.push({ role: "user", content: parts });
+      } else {
+        result.push({ role: "user", content: textContent });
+      }
+      continue;
     }
+
+    if (msg.role === "tool") {
+      result.push({
+        role: "tool",
+        tool_call_id: msg.toolCallId,
+        content: msg.content,
+      });
+      continue;
+    }
+
+    const assistantMsg: WireMessage = {
+      role: "assistant",
+      content: msg.content,
+      ...(msg.reasoning ? { reasoning_content: msg.reasoning } : {}),
+      ...(msg.toolCalls && msg.toolCalls.length > 0
+        ? {
+            tool_calls: msg.toolCalls.map((call) => ({
+              id: call.id,
+              type: "function",
+              function: {
+                name: call.name,
+                arguments: call.arguments,
+              },
+            })),
+          }
+        : {}),
+    };
+    result.push(assistantMsg);
   }
 
   return result;
@@ -136,8 +219,8 @@ function extractUsage(raw: Record<string, unknown>): TokenUsage | null {
 /**
  * 直连 DeepSeek Chat Completions SSE，原生支持：
  * - 思考模式（thinking）
- * - 联网搜索（deepseek_web_search）与深度思考搜索
- * - 阅读链接（deepseek_read_url）
+ * - 联网搜索（deepseek_web_search）与阅读链接（deepseek_read_url）
+ * - 自定义 Function Calling（简历修改与画布测量工具）
  * - 文件输入（file_id 内容块）
  * - 用户元信息标记（latest_reminder）
  * - 会话标题自动生成（title.enabled）
@@ -146,6 +229,9 @@ function extractUsage(raw: Record<string, unknown>): TokenUsage | null {
 export async function* streamDeepSeekChat(options: {
   apiKey: string;
   messages: DeepSeekChatInput[];
+  systemPrompt?: string;
+  resumeContextNote?: string;
+  functionTools?: DeepSeekFunctionTool[];
   maxTokens: number;
   thinking: boolean;
   webSearch: boolean;
@@ -153,13 +239,19 @@ export async function* streamDeepSeekChat(options: {
   generateTitle: boolean;
   abortSignal: AbortSignal;
 }): AsyncGenerator<DeepSeekStreamChunk> {
-  const tools: Array<{ type: string }> = [];
+  const tools: Array<{ type: string } | DeepSeekFunctionTool> = [];
   if (options.webSearch) tools.push({ type: "deepseek_web_search" });
   if (options.readUrl) tools.push({ type: "deepseek_read_url" });
+  if (options.functionTools && options.functionTools.length > 0) {
+    tools.push(...options.functionTools);
+  }
 
   const body: Record<string, unknown> = {
     model: MODEL,
-    messages: buildWireMessages(options.messages),
+    messages: buildWireMessages(options.messages, {
+      systemPrompt: options.systemPrompt,
+      resumeContextNote: options.resumeContextNote,
+    }),
     max_tokens: options.maxTokens,
     stream: true,
     stream_options: { include_usage: true },
@@ -201,6 +293,10 @@ export async function* streamDeepSeekChat(options: {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  const toolCallAccumulator = new Map<
+    number,
+    { id: string; name: string; arguments: string; notified: boolean }
+  >();
 
   const processLine = (line: string): DeepSeekStreamChunk[] => {
     const trimmed = line.trim();
@@ -234,6 +330,48 @@ export async function* streamDeepSeekChat(options: {
     }
     if (typeof delta?.content === "string" && delta.content) {
       events.push({ type: "delta", text: delta.content });
+    }
+
+    if (Array.isArray(delta?.tool_calls)) {
+      for (const rawItem of delta.tool_calls) {
+        if (!rawItem || typeof rawItem !== "object") continue;
+        const item = rawItem as {
+          index?: unknown;
+          id?: unknown;
+          function?: { name?: unknown; arguments?: unknown };
+        };
+        const index =
+          typeof item.index === "number" && Number.isInteger(item.index)
+            ? item.index
+            : toolCallAccumulator.size;
+        const entry = toolCallAccumulator.get(index) ?? {
+          id: "",
+          name: "",
+          arguments: "",
+          notified: false,
+        };
+        if (typeof item.id === "string" && item.id) {
+          entry.id += item.id;
+        }
+        if (typeof item.function?.name === "string" && item.function.name) {
+          entry.name += item.function.name;
+          if (!entry.notified) {
+            entry.notified = true;
+            events.push({ type: "tool_status", name: entry.name });
+          }
+        }
+        if (
+          typeof item.function?.arguments === "string" &&
+          item.function.arguments
+        ) {
+          entry.arguments += item.function.arguments;
+        }
+        toolCallAccumulator.set(index, entry);
+      }
+    }
+
+    if (typeof first?.finish_reason === "string" && first.finish_reason) {
+      events.push({ type: "finish_reason", reason: first.finish_reason });
     }
 
     const titleCandidate =
@@ -270,6 +408,20 @@ export async function* streamDeepSeekChat(options: {
     if (buffer.trim()) {
       for (const event of processLine(buffer)) {
         yield event;
+      }
+    }
+
+    if (toolCallAccumulator.size > 0) {
+      const calls: ResumeToolCall[] = Array.from(toolCallAccumulator.entries())
+        .sort(([a], [b]) => a - b)
+        .map(([index, entry]) => ({
+          id: entry.id || `call_${index}_${crypto.randomUUID().slice(0, 8)}`,
+          name: entry.name,
+          arguments: entry.arguments || "{}",
+        }))
+        .filter((call) => call.name.length > 0);
+      if (calls.length > 0) {
+        yield { type: "tool_calls", calls };
       }
     }
   } finally {
