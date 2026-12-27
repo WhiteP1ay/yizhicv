@@ -215,10 +215,10 @@ export async function releaseDirectUse(userId: string, requestId: string) {
 }
 
 /**
- * 以后的付费充值写入一条流水，并加上同样的金额。
- * 目前还没有对外的充值接口。
+ * 在已有数据库事务内写入充值流水并增加余额（供 Webhook 与订单状态变更同事务原子提交）。
  */
-export async function creditAiBalance(
+export async function creditAiBalanceInTx(
+  tx: Tx,
   userId: string,
   amountPicoCny: bigint,
   idempotencyKey: string,
@@ -227,26 +227,37 @@ export async function creditAiBalance(
   const key = idempotencyKey.trim();
   if (!key || key === WELCOME_KEY) throw new Error("无效的充值单号");
 
-  return db.transaction(async (tx) => {
-    const balance = await lockAccount(tx, userId, true);
-    const inserted = await tx
-      .insert(aiLedger)
-      .values({
-        userId,
-        kind: "topup",
-        amountPicoCny,
-        idempotencyKey: `topup:${key}`,
-      })
-      .onConflictDoNothing()
-      .returning({ id: aiLedger.id });
-    if (inserted.length === 0) {
-      return { balancePicoCny: balance, applied: false };
-    }
-    const next = balance + amountPicoCny;
-    await tx
-      .update(aiAccounts)
-      .set({ balancePicoCny: next, updatedAt: new Date() })
-      .where(eq(aiAccounts.userId, userId));
-    return { balancePicoCny: next, applied: true };
-  });
+  const balance = await lockAccount(tx, userId, true);
+  const inserted = await tx
+    .insert(aiLedger)
+    .values({
+      userId,
+      kind: "topup",
+      amountPicoCny,
+      idempotencyKey: `topup:${key}`,
+    })
+    .onConflictDoNothing()
+    .returning({ id: aiLedger.id });
+  if (inserted.length === 0) {
+    return { balancePicoCny: balance, applied: false };
+  }
+  const next = balance + amountPicoCny;
+  await tx
+    .update(aiAccounts)
+    .set({ balancePicoCny: next, updatedAt: new Date() })
+    .where(eq(aiAccounts.userId, userId));
+  return { balancePicoCny: next, applied: true };
+}
+
+/**
+ * 付费充值写入一条流水，并加上同样的金额（独立事务版本）。
+ */
+export async function creditAiBalance(
+  userId: string,
+  amountPicoCny: bigint,
+  idempotencyKey: string,
+) {
+  return db.transaction((tx) =>
+    creditAiBalanceInTx(tx, userId, amountPicoCny, idempotencyKey),
+  );
 }

@@ -91,6 +91,12 @@ export const userImages = pgTable(
 );
 
 export const aiLedgerKinds = ["grant", "debit", "topup"] as const;
+export const aiTopupOrderStatuses = [
+  "pending",
+  "paid",
+  "failed",
+  "refunded",
+] as const;
 
 /**
  * 账户可用余额，单位是 pico-CNY（1 元 = 1e12）。
@@ -159,6 +165,59 @@ export const aiHolds = pgTable(
   (table) => [
     index().on(table.userId),
     check("ai_holds_amount_positive", sql`${table.amountPicoCny} > 0`),
+  ],
+);
+
+/** AI 额度充值订单（本地订单真源，Webhook 回调入账一律以本表金额为准） */
+export const aiTopupOrders = pgTable(
+  "ai_topup_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    packId: text("pack_id").notNull(),
+    provider: text("provider").notNull().default("waffo"),
+    providerOrderId: text("provider_order_id").unique(),
+    currency: text("currency").notNull().default("CNY"),
+    payAmountMinor: integer("pay_amount_minor").notNull(),
+    amountPicoCny: bigint("amount_pico_cny", { mode: "bigint" }).notNull(),
+    status: text("status", { enum: aiTopupOrderStatuses })
+      .notNull()
+      .default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+  },
+  (table) => [
+    index().on(table.userId, table.createdAt),
+    check(
+      "ai_topup_orders_status_check",
+      sql`${table.status} in ('pending', 'paid', 'failed', 'refunded')`,
+    ),
+    check(
+      "ai_topup_orders_amount_positive",
+      sql`${table.payAmountMinor} > 0 and ${table.amountPicoCny} > 0`,
+    ),
+  ],
+);
+
+/** Waffo Webhook 幂等去重表：按 (storeId, mode, eventType, eventId) 唯一约束并与业务变更同事务提交 */
+export const waffoWebhookEvents = pgTable(
+  "waffo_webhook_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: text("store_id").notNull(),
+    mode: text("mode").notNull(),
+    eventType: text("event_type").notNull(),
+    eventId: text("event_id").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique().on(table.storeId, table.mode, table.eventType, table.eventId),
   ],
 );
 
@@ -327,8 +386,16 @@ export const aiHoldsRelations = relations(aiHolds, ({ one }) => ({
   }),
 }));
 
+export const aiTopupOrdersRelations = relations(aiTopupOrders, ({ one }) => ({
+  user: one(users, {
+    fields: [aiTopupOrders.userId],
+    references: [users.id],
+  }),
+}));
+
 export type User = typeof users.$inferSelect;
 export type Identity = typeof identities.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type UserImage = typeof userImages.$inferSelect;
 export type AiFile = typeof aiFiles.$inferSelect;
+export type AiTopupOrder = typeof aiTopupOrders.$inferSelect;

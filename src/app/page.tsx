@@ -25,6 +25,12 @@ export default function HomePage() {
         </div>
 
         <div className="flex items-center gap-3">
+          <Link
+            href="/pricing"
+            className="text-xs font-medium text-slate-600 hover:text-slate-900 px-2 py-1 rounded-md hover:bg-slate-100 transition-colors"
+          >
+            定价
+          </Link>
           <a
             href="https://github.com/WhiteP1ay/yizhicv"
             target="_blank"
@@ -131,7 +137,21 @@ export default function HomePage() {
 
       {/* 页脚 */}
       <footer className="py-6 px-6 border-t border-slate-200/60 text-center text-xs text-slate-400">
-        <p>© 2025 一纸简历 YizhiCV · 纯粹所见即所得简历解决方案</p>
+        <div className="flex flex-wrap items-center justify-center gap-4 mb-2">
+          <Link href="/pricing" className="hover:text-slate-700">
+            定价说明
+          </Link>
+          <Link href="/terms" className="hover:text-slate-700">
+            服务条款
+          </Link>
+          <Link href="/privacy" className="hover:text-slate-700">
+            隐私政策
+          </Link>
+          <Link href="/refund" className="hover:text-slate-700">
+            退款政策
+          </Link>
+        </div>
+        <p>© 2026 一纸简历 YizhiCV · 纯粹所见即所得简历解决方案</p>
       </footer>
     </div>
   );

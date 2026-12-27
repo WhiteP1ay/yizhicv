@@ -30,6 +30,7 @@ export const RESUME_TOOL_NAMES = [
   "update_page_layout",
   "replace_resume",
   "measure_canvas",
+  "inspect_canvas_visual",
   "ask_user_options",
 ] as const;
 
@@ -49,12 +50,33 @@ export interface ResumeToolExecutionResult {
   data?: Record<string, unknown>;
 }
 
+export interface CanvasSectionMetric {
+  id: string;
+  slot: "main" | "sidebar";
+  heightPx: number;
+  ratio: number;
+  clipped: boolean;
+}
+
+export interface CanvasWidowLine {
+  sectionId: string;
+  text: string;
+  lastLineRatio: number;
+}
+
 export interface CanvasPageMetric {
   pageId: string;
   pageIndex: number;
   overflowPx: number;
+  remainingPx: number;
   heightRatio: number;
   sectionCount: number;
+  columnHeights?: {
+    sidebarPx: number;
+    mainPx: number;
+  };
+  sections?: CanvasSectionMetric[];
+  widowLines?: CanvasWidowLine[];
 }
 
 export interface ResumeAiContext {
@@ -1201,10 +1223,30 @@ export const RESUME_AI_TOOLS: DeepSeekFunctionTool[] = [
     function: {
       name: "measure_canvas",
       description:
-        "实时测量浏览器中每张 A4 画布的高度占用比例与溢出像素数（overflowPx），用于检查是否超页并微调字号/行高/文案长度。",
+        "实时测量浏览器中每张 A4 画布的精确几何布局（高度占用率、溢出/剩余 px、双栏高度差、各模块精确像素高度、以及多出 2-5 个字的孤尾行 widowLines），用于精准压页与排布调优。",
       parameters: {
         type: "object",
         properties: {},
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "inspect_canvas_visual",
+      description:
+        "实时截取左侧 A4 简历画布的真实渲染画面（同时返回精确几何指标），让你用视觉直接检查整体美观度、留白节奏、配色对比、对齐与换行。适合在做视觉诊断、设计升级或大改版面后的视觉自检时按需调用。",
+      parameters: {
+        type: "object",
+        properties: {
+          pageIndex: {
+            type: "integer",
+            minimum: 0,
+            maximum: 1,
+            description:
+              "可选：仅截取指定页（0 为第一页，1 为第二页）；省略则截取全部页面",
+          },
+        },
       },
     },
   },

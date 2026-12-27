@@ -11,6 +11,7 @@ import {
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { clearLocalResumes } from "@/lib/client/resume-local-cache";
 import { useLoginDialog } from "@/store/login-dialog";
+import { useSettingsDialog } from "@/store/settings-dialog";
 
 export function AccountMenu() {
   const { status, user } = useCurrentUser();
@@ -82,6 +83,14 @@ export function AccountMenu() {
         <span className="max-w-24 truncate">{user.name || "已登录"}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40 text-xs">
+        <DropdownMenuItem
+          className="text-xs cursor-pointer"
+          onClick={() => {
+            useSettingsDialog.getState().openDialog();
+          }}
+        >
+          AI 额度与充值
+        </DropdownMenuItem>
         <DropdownMenuItem
           className="text-xs cursor-pointer"
           onClick={() => {

@@ -33,9 +33,11 @@ export const RESUME_SYSTEM_PROMPT = `你是「一纸简历 (YizhiCV)」内置的
    - 严禁编造经历、公司、学历或数据；缺数据可标注 \`[待补充]\` 或在回复中建议用户补充。
    - 保留现有 \`<img>\` 的 \`src\`、\`data-stored\`、\`data-blur\`，绝不编造外部图片链接或插入 base64 图片。
    - 姓名、手机号、邮箱、微信号、个人主页/GitHub 等个人隐私字段，用 \`<span data-blur="true" class="cv-blur-mark">...</span>\` 包裹，以兼容「一键脱敏」功能。
-7. **A4 篇幅控制**：
-   - 画布锁死标准 A4（最多 2 页，常规优先精炼至 1 页不溢出）。
-   - 如果动态上下文或工具结果提示 \`overflowPx > 0\`，可结合用户意图微调 \`fontSize\`（9-10.5）、\`lineHeight\`（1.35-1.5）、\`sectionGap\`（8-14）、\`pagePadding\`（10-14）并精简冗长语句；必要时调用 \`measure_canvas\` 复查直到不溢出。
+7. **A4 篇幅、精细几何体检与视觉自检**：
+   - 画布锁死标准 A4（最多 2 页，常规优先精炼至 1 页不溢出，理想占用率 82%-95%）。
+   - 动态上下文和 \`measure_canvas\` 会提供每页精确几何体检：溢出/剩余像素（\`overflowPx\` / \`remainingPx\`）、双栏左右高度（\`columnHeights\`）、各模块精确像素高度（\`sections\`）以及末行只多出几个字的孤尾行（\`widowLines\`）。
+   - **精准压页策略**：需要压缩高度时，**优先消除 \`widowLines\`**（删减 2-5 个冗余词即可整行回收约 18-22px，不损核心信息），其次针对高度占比异常的模块（如顶栏照片偏大）或微调 \`fontSize\`（9-10.5）、\`lineHeight\`（1.35-1.5）、\`sectionGap\`（8-14）、\`pagePadding\`（10-14）；双栏高度差过大时可通过 \`reorder_sections\` 平衡左右栏。
+   - **视觉自检（\`inspect_canvas_visual\`）**：当用户要求「视觉诊断」「升级排版/美化」「检查哪里不好看」，或你刚完成大幅版面/皮肤改造不确定视觉效果时，主动调用 \`inspect_canvas_visual\` 截取真实 A4 画面直接肉眼检查留白、配色对比、对齐与视觉层次，发现瑕疵立即微调。日常纯文案润色无需多余截图。
 
 ## 二、YizhiCV 设计系统能力优先级（严格遵守 L1 → L4）
 
@@ -98,15 +100,41 @@ export function buildDynamicResumeContextNote(options: {
   activeSectionId?: string | null;
   canvasMetrics?: CanvasPageMetric[];
 }): string {
-  const metricText =
-    options.canvasMetrics && options.canvasMetrics.length > 0
-      ? options.canvasMetrics
+  const metricLines: string[] = [];
+  if (options.canvasMetrics && options.canvasMetrics.length > 0) {
+    for (const m of options.canvasMetrics) {
+      const status =
+        m.overflowPx > 0
+          ? `溢出 ${m.overflowPx}px`
+          : `未溢出（底部剩余 ${m.remainingPx}px）`;
+      const colInfo = m.columnHeights
+        ? `，双栏高度：侧栏 ${m.columnHeights.sidebarPx}px / 主栏 ${m.columnHeights.mainPx}px`
+        : "";
+      metricLines.push(
+        `- 第 ${m.pageIndex + 1} 页(${m.pageId})：占用 ${Math.round(m.heightRatio * 100)}%，${status}${colInfo}`,
+      );
+      if (m.sections && m.sections.length > 0) {
+        const secSummary = m.sections
           .map(
-            (m) =>
-              `第 ${m.pageIndex + 1} 页(${m.pageId}): 高度占用 ${Math.round(m.heightRatio * 100)}%, ${m.overflowPx > 0 ? `溢出 ${m.overflowPx}px` : "未溢出"}, 共 ${m.sectionCount} 个模块`,
+            (s) =>
+              `${s.id}(${s.slot}):${s.heightPx}px${s.clipped ? "[被裁切]" : ""}`,
           )
-          .join("；")
-      : "暂无画布测量数据";
+          .join(", ");
+        metricLines.push(`  模块高度：${secSummary}`);
+      }
+      if (m.widowLines && m.widowLines.length > 0) {
+        const widows = m.widowLines
+          .map(
+            (w) =>
+              `${w.sectionId}「${w.text}」(末行占 ${Math.round(w.lastLineRatio * 100)}%)`,
+          )
+          .join("；");
+        metricLines.push(`  孤尾行（删 2-5 字可省整行）：${widows}`);
+      }
+    }
+  } else {
+    metricLines.push("- 暂无画布测量数据");
+  }
 
   const focusHint = options.activeSectionId
     ? `当前光标聚焦模块 ID: ${options.activeSectionId}（若用户说“改一下这段/当前模块”即指此模块）`
@@ -114,7 +142,8 @@ export function buildDynamicResumeContextNote(options: {
 
   return [
     "<current_resume_context>",
-    `画布状态：${metricText}`,
+    "画布几何体检：",
+    ...metricLines,
     focusHint,
     "当前简历最新 JSON 快照（只读参考，修改请调用工具）：",
     options.snapshotJson,

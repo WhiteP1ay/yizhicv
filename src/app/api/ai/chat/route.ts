@@ -33,6 +33,15 @@ import { readJsonObject } from "@/server/request-json";
 
 const MAX_RESUME_SNAPSHOT_CHARS = 120_000;
 const MAX_TOOL_ARGS_CHARS = 80_000;
+const MAX_VISUAL_IMAGE_CHARS = 420_000;
+const MAX_VISUAL_IMAGES_PER_REQUEST = 4;
+
+const visualDataUrlSchema = z
+  .string()
+  .max(MAX_VISUAL_IMAGE_CHARS)
+  .refine((url) =>
+    /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url),
+  );
 
 const toolCallInputSchema = z.object({
   id: z.string().trim().min(1).max(128),
@@ -48,13 +57,20 @@ const userMessageSchema = z
       .array(aiFileAttachmentSchema)
       .max(AI_MAX_FILES_PER_MESSAGE)
       .optional(),
+    images: z.array(visualDataUrlSchema).max(2).optional(),
   })
-  .refine((turn) => turn.content.length > 0 || (turn.files?.length ?? 0) > 0)
+  .refine(
+    (turn) =>
+      turn.content.length > 0 ||
+      (turn.files?.length ?? 0) > 0 ||
+      (turn.images?.length ?? 0) > 0,
+  )
   .transform(
     (turn): DeepSeekChatInput => ({
       role: "user",
       content: turn.content || "请阅读并分析上传的文件。",
       ...(turn.files?.length ? { files: turn.files } : {}),
+      ...(turn.images?.length ? { images: turn.images } : {}),
     }),
   );
 
@@ -86,12 +102,14 @@ const toolResultMessageSchema = z
     role: z.literal("tool"),
     toolCallId: z.string().trim().min(1).max(128),
     content: z.string().trim().min(1).max(AI_MAX_MESSAGE_CHARS),
+    images: z.array(visualDataUrlSchema).max(2).optional(),
   })
   .transform(
     (turn): DeepSeekChatInput => ({
       role: "tool",
       toolCallId: turn.toolCallId,
       content: turn.content,
+      ...(turn.images?.length ? { images: turn.images } : {}),
     }),
   );
 
@@ -101,12 +119,35 @@ const chatMessageSchema = z.union([
   toolResultMessageSchema,
 ]);
 
+const canvasSectionMetricSchema = z.object({
+  id: z.string().max(64),
+  slot: z.enum(["main", "sidebar"]),
+  heightPx: z.number().min(0).max(20_000),
+  ratio: z.number().min(0).max(20),
+  clipped: z.boolean(),
+});
+
+const canvasWidowLineSchema = z.object({
+  sectionId: z.string().max(64),
+  text: z.string().max(120),
+  lastLineRatio: z.number().min(0).max(1),
+});
+
 const canvasMetricSchema = z.object({
   pageId: z.string().max(64),
   pageIndex: z.number().int().min(0).max(4),
   overflowPx: z.number().min(0).max(20_000),
+  remainingPx: z.number().min(-20_000).max(20_000).default(0),
   heightRatio: z.number().min(0).max(20),
   sectionCount: z.number().int().min(0).max(200),
+  columnHeights: z
+    .object({
+      sidebarPx: z.number().min(0).max(20_000),
+      mainPx: z.number().min(0).max(20_000),
+    })
+    .optional(),
+  sections: z.array(canvasSectionMetricSchema).max(60).optional(),
+  widowLines: z.array(canvasWidowLineSchema).max(12).optional(),
 });
 
 const resumeContextSchema = z.object({
@@ -388,6 +429,7 @@ export const POST = withApiAuth(async (request, user) => {
     : undefined;
 
   const tokenEstimateInputs: { content: string; fileBytes?: number[] }[] = [];
+  let totalVisualImages = 0;
   if (systemPrompt) {
     tokenEstimateInputs.push({ content: systemPrompt });
   }
@@ -396,6 +438,7 @@ export const POST = withApiAuth(async (request, user) => {
   }
   for (const m of messages) {
     if (m.role === "user") {
+      if (m.images?.length) totalVisualImages += m.images.length;
       tokenEstimateInputs.push({
         content: m.content,
         fileBytes: m.files?.map((f) => ownedFileBytes.get(f.id) ?? 0),
@@ -405,16 +448,26 @@ export const POST = withApiAuth(async (request, user) => {
         m.toolCalls?.map((c) => `${c.name}${c.arguments}`).join("") ?? "";
       tokenEstimateInputs.push({ content: `${m.content}${toolText}` });
     } else {
+      if (m.images?.length) totalVisualImages += m.images.length;
       tokenEstimateInputs.push({ content: m.content });
     }
   }
 
+  if (totalVisualImages > MAX_VISUAL_IMAGES_PER_REQUEST) {
+    return NextResponse.json(
+      { message: "单次请求画布截图过多" },
+      { status: 400 },
+    );
+  }
+
   const requestId = crypto.randomUUID();
-  const estimatedInputTokens = estimatePromptTokens(tokenEstimateInputs, {
-    webSearch,
-    readUrl,
-    thinking,
-  });
+  const estimatedInputTokens =
+    estimatePromptTokens(tokenEstimateInputs, {
+      webSearch,
+      readUrl,
+      thinking,
+    }) +
+    totalVisualImages * 512;
   const started = await beginDirectUse({
     userId: user.id,
     requestId,

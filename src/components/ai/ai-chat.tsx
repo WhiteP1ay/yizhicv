@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  CreditCard,
+  Eye,
   FileText,
   FileUp,
   Globe,
@@ -41,6 +43,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
+import { captureCanvasScreenshots } from "@/lib/client/capture-canvas";
 import { measureCanvasMetrics } from "@/lib/client/measure-canvas";
 import type {
   AiChatTurn,
@@ -55,6 +58,7 @@ import {
 } from "@/lib/shared/resume-ops";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { useResumeStore } from "@/store/resume";
+import { useSettingsDialog } from "@/store/settings-dialog";
 
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -76,6 +80,7 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
   update_page_layout: "正在调整页面分栏布局…",
   replace_resume: "正在重构美化整份简历…",
   measure_canvas: "正在测量 A4 页面高度…",
+  inspect_canvas_visual: "正在查看画布视觉排版…",
   ask_user_options: "正在整理可选方案…",
 };
 
@@ -84,6 +89,7 @@ type WireChatMessage =
       role: "user";
       content: string;
       files?: AiFileAttachment[];
+      images?: string[];
     }
   | {
       role: "assistant";
@@ -95,6 +101,7 @@ type WireChatMessage =
       role: "tool";
       toolCallId: string;
       content: string;
+      images?: string[];
     };
 
 type PlatformEvent =
@@ -446,8 +453,10 @@ export function AiChat({
 }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [insufficientBalance, setInsufficientBalance] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [webSearch, setWebSearch] = useState(false);
+  const [attachVisual, setAttachVisual] = useState(false);
   const [attachments, setAttachments] = useState<AiFileAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [stream, setStream] = useState<StreamState | null>(null);
@@ -614,10 +623,12 @@ export function AiChat({
     overrideText?: string;
     overrideFiles?: AiFileAttachment[];
     baseMessages?: AiChatTurn[];
+    includeVisual?: boolean;
   }) => {
     const sourceMessages = options?.baseMessages ?? messages;
     const text = (options?.overrideText ?? draft).trim();
     const currentFiles = options?.overrideFiles ?? attachments;
+    const shouldAttachInitialVisual = options?.includeVisual ?? attachVisual;
     if ((!text && currentFiles.length === 0) || pending || uploading) return;
 
     const isFirstTurn = sourceMessages.length === 0;
@@ -632,6 +643,7 @@ export function AiChat({
     if (!options?.overrideText) setDraft("");
     if (!options?.overrideFiles) setAttachments([]);
     setError(null);
+    setInsufficientBalance(false);
     setCanContinueMessageId(null);
     onPending(true);
 
@@ -687,7 +699,44 @@ export function AiChat({
             ? { files: message.files }
             : {}),
         }));
+
+      if (shouldAttachInitialVisual) {
+        updateStream({
+          id: replyId,
+          text: "",
+          reasoning: "",
+          toolStatus: "正在截取当前画布画面…",
+          edits: [],
+        });
+        const shots = await captureCanvasScreenshots();
+        if (!alive.current || abort.signal.aborted) return;
+        const lastMsg = baseHistory[baseHistory.length - 1];
+        if (shots.length > 0 && lastMsg && lastMsg.role === "user") {
+          lastMsg.images = shots.map((shot) => shot.dataUrl);
+        }
+      }
+
       const loopMessages: WireChatMessage[] = [...baseHistory];
+
+      const pruneOldVisualImages = (incomingCount: number) => {
+        if (incomingCount <= 0) return;
+        const maxExisting = Math.max(0, 4 - incomingCount);
+        let kept = 0;
+        for (let idx = loopMessages.length - 1; idx >= 0; idx -= 1) {
+          const msg = loopMessages[idx];
+          if (
+            (msg.role === "user" || msg.role === "tool") &&
+            msg.images &&
+            msg.images.length > 0
+          ) {
+            if (kept + msg.images.length <= maxExisting) {
+              kept += msg.images.length;
+            } else {
+              delete msg.images;
+            }
+          }
+        }
+      };
 
       for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
         const response = await fetch("/api/ai/chat", {
@@ -720,6 +769,9 @@ export function AiChat({
                 undefined,
                 true,
               );
+            }
+            if (response.status === 402) {
+              setInsufficientBalance(true);
             }
             setError(payload.message ?? "发送失败");
           }
@@ -822,13 +874,15 @@ export function AiChat({
           break;
         }
 
-        // 情况 B：本轮包含工具调用（先拆分 ask_user_options、measure_canvas 与写操作）
+        // 情况 B：本轮包含工具调用（拆分 ask_user_options、inspect_canvas_visual、measure_canvas 与写操作）
         const choiceCall = toolCalls.find(
           (call) => call.name === "ask_user_options",
         );
         const writeCalls = toolCalls.filter(
           (call) =>
-            call.name !== "measure_canvas" && call.name !== "ask_user_options",
+            call.name !== "measure_canvas" &&
+            call.name !== "inspect_canvas_visual" &&
+            call.name !== "ask_user_options",
         );
 
         const resultById = new Map<
@@ -875,19 +929,66 @@ export function AiChat({
         }
 
         const latestMetrics = measureCanvasMetrics();
-        const toolResultMessages: WireChatMessage[] = toolCalls.map((call) => {
+        const toolResultMessages: WireChatMessage[] = [];
+
+        for (const call of toolCalls) {
           if (call.name === "measure_canvas") {
-            return {
+            toolResultMessages.push({
               role: "tool",
               toolCallId: call.id,
               content: JSON.stringify({
                 ok: true,
                 canvasMetrics: latestMetrics,
               }),
-            };
+            });
+            continue;
+          }
+          if (call.name === "inspect_canvas_visual") {
+            updateStream({
+              id: replyId,
+              text: finalText,
+              reasoning: combinedReasoning,
+              toolStatus: "正在截取画布视觉画面…",
+              edits: [...collectedEdits],
+            });
+            let targetPageIndex: number | undefined;
+            try {
+              const parsedArgs = JSON.parse(call.arguments || "{}") as {
+                pageIndex?: unknown;
+              };
+              if (
+                typeof parsedArgs.pageIndex === "number" &&
+                Number.isInteger(parsedArgs.pageIndex)
+              ) {
+                targetPageIndex = parsedArgs.pageIndex;
+              }
+            } catch {
+              // 忽略非合法 JSON，默认截取全部页
+            }
+            const shots = await captureCanvasScreenshots({
+              pageIndex: targetPageIndex,
+            });
+            if (!alive.current || abort.signal.aborted) return;
+            const imageUrls = shots.map((shot) => shot.dataUrl);
+            pruneOldVisualImages(imageUrls.length);
+            toolResultMessages.push({
+              role: "tool",
+              toolCallId: call.id,
+              content: JSON.stringify({
+                ok: imageUrls.length > 0,
+                capturedPages: shots.map((s) => s.pageId),
+                note:
+                  imageUrls.length > 0
+                    ? "已附上最新 A4 画布截图，请结合视觉画面与下方几何体检评估排版。"
+                    : "当前画布截图失败，请仅依据下方几何体检数据进行调整。",
+                canvasMetrics: latestMetrics,
+              }),
+              ...(imageUrls.length > 0 ? { images: imageUrls } : {}),
+            });
+            continue;
           }
           if (call.name === "ask_user_options") {
-            return {
+            toolResultMessages.push({
               role: "tool",
               toolCallId: call.id,
               content: JSON.stringify({
@@ -895,7 +996,8 @@ export function AiChat({
                 summary:
                   "ask_user_options 参数格式无效，请检查 options 至少包含 2 项",
               }),
-            };
+            });
+            continue;
           }
           const executed = resultById.get(call.id) ?? {
             ok: false,
@@ -905,7 +1007,7 @@ export function AiChat({
             !executed.ok && truncatedByLength
               ? "（触发输出长度上限导致参数截断，请拆分成更小粒度的单模块 update_section 分步完成）"
               : "";
-          return {
+          toolResultMessages.push({
             role: "tool",
             toolCallId: call.id,
             content: JSON.stringify({
@@ -913,8 +1015,8 @@ export function AiChat({
               summary: `${executed.summary}${truncationHint}`,
               canvasMetrics: latestMetrics,
             }),
-          };
-        });
+          });
+        }
 
         loopMessages.push(
           {
@@ -1021,13 +1123,14 @@ export function AiChat({
     },
     {
       key: "redesign",
-      label: "升级整体排版设计",
-      description: "内容不变，用设计系统提升视觉层次与美感",
+      label: "视觉诊断并升级排版",
+      description: "直接看当前画布画面，保留内容并提升视觉美感与留白",
       icon: Palette,
       onClick: () =>
         void send({
+          includeVisual: true,
           overrideText:
-            "请保持我的简历核心经历内容不变，充分利用一纸简历的排版与设计系统，帮我升级整体配色、标题风格、分栏或模块卡片层次，让视觉更专业耐看。",
+            "请结合当前画布截图与几何体检，保持我的简历核心经历内容不变，充分利用一纸简历的排版与设计系统升级整体配色、标题风格、留白或模块层次，改完后可再自检一次视觉效果。",
         }),
     },
   ];
@@ -1235,7 +1338,21 @@ export function AiChat({
         <p className="px-3 pb-1 text-[11px] text-slate-400">正在回复…</p>
       ) : null}
       {error ? (
-        <p className="px-3 pb-1 text-[11px] text-red-600">{error}</p>
+        insufficientBalance ? (
+          <div className="mx-3 mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-2 text-[11px]">
+            <span className="font-medium text-rose-700">{error}</span>
+            <button
+              type="button"
+              onClick={() => useSettingsDialog.getState().openDialog()}
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-slate-800 cursor-pointer"
+            >
+              <CreditCard className="size-3" />
+              <span>去充值</span>
+            </button>
+          </div>
+        ) : (
+          <p className="px-3 pb-1 text-[11px] text-red-600">{error}</p>
+        )
       ) : null}
 
       <form
@@ -1315,6 +1432,22 @@ export function AiChat({
               >
                 <FileUp className="size-3" />
                 <span>导入美化</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={pending || uploading}
+                aria-pressed={attachVisual}
+                title="开启后，发送时自动把当前 A4 画布截图发给 AI 视觉审阅（未开启时 AI 也可在需要时自动按需查看）"
+                onClick={() => setAttachVisual((value) => !value)}
+                className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
+                  attachVisual
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                }`}
+              >
+                <Eye className="size-3" />
+                <span>看画布</span>
               </button>
 
               <button

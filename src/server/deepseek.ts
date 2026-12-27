@@ -15,6 +15,7 @@ export type DeepSeekChatInput =
       role: "user";
       content: string;
       files?: AiFileAttachment[];
+      images?: string[];
     }
   | {
       role: "assistant";
@@ -26,6 +27,7 @@ export type DeepSeekChatInput =
       role: "tool";
       toolCallId: string;
       content: string;
+      images?: string[];
     };
 
 export type DeepSeekStreamChunk =
@@ -84,16 +86,17 @@ type WireToolCall = {
   };
 };
 
+type WireContentPart =
+  | { type: "file"; file_id: string }
+  | { type: "image_url"; image_url: { url: string } }
+  | { type: "text"; text: string };
+
 type WireMessage =
   | { role: "system"; content: string }
   | { role: "latest_reminder"; content: string }
   | {
       role: "user";
-      content:
-        | string
-        | Array<
-            { type: "file"; file_id: string } | { type: "text"; text: string }
-          >;
+      content: string | WireContentPart[];
     }
   | {
       role: "assistant";
@@ -104,7 +107,7 @@ type WireMessage =
   | {
       role: "tool";
       tool_call_id: string;
-      content: string;
+      content: string | WireContentPart[];
     };
 
 function buildWireMessages(
@@ -134,13 +137,16 @@ function buildWireMessages(
           ? `${msg.content}\n\n${options.resumeContextNote}`
           : msg.content;
 
-      if (msg.files && msg.files.length > 0) {
-        const parts: Array<
-          { type: "file"; file_id: string } | { type: "text"; text: string }
-        > = msg.files.map((file) => ({
-          type: "file",
-          file_id: file.id,
-        }));
+      const hasFiles = Boolean(msg.files && msg.files.length > 0);
+      const hasImages = Boolean(msg.images && msg.images.length > 0);
+      if (hasFiles || hasImages) {
+        const parts: WireContentPart[] = [];
+        for (const file of msg.files ?? []) {
+          parts.push({ type: "file", file_id: file.id });
+        }
+        for (const url of msg.images ?? []) {
+          parts.push({ type: "image_url", image_url: { url } });
+        }
         parts.push({ type: "text", text: textContent });
         result.push({ role: "user", content: parts });
       } else {
@@ -150,11 +156,24 @@ function buildWireMessages(
     }
 
     if (msg.role === "tool") {
-      result.push({
-        role: "tool",
-        tool_call_id: msg.toolCallId,
-        content: msg.content,
-      });
+      if (msg.images && msg.images.length > 0) {
+        const parts: WireContentPart[] = msg.images.map((url) => ({
+          type: "image_url",
+          image_url: { url },
+        }));
+        parts.push({ type: "text", text: msg.content });
+        result.push({
+          role: "tool",
+          tool_call_id: msg.toolCallId,
+          content: parts,
+        });
+      } else {
+        result.push({
+          role: "tool",
+          tool_call_id: msg.toolCallId,
+          content: msg.content,
+        });
+      }
       continue;
     }
 

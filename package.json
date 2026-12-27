@@ -14,7 +14,8 @@
     "lint": "biome check",
     "format": "biome format --write",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "waffo:listen": "node scripts/waffo-listen.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -38,12 +39,14 @@
     "@tiptap/react": "^3.33.1",
     "@tiptap/starter-kit": "^3.33.1",
     "@uiw/react-codemirror": "^4.25.12",
+    "@waffo/pancake-ts": "^0.30.0",
     "ali-oss": "^6.23.0",
     "class-variance-authority": "^0.7.1",
     "client-only": "^0.0.1",
     "cn": "^0.5.2",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.71.0",
+    "modern-screenshot": "^4.7.0",
     "nanoid": "^6.0.2",
     "next": "16.4.6",
     "pg": "^8.23.1",
