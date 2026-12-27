@@ -104,6 +104,11 @@ export function templatePreviewHtml(template: ResumeTemplate) {
   );
 }
 
+/** 公开分享页单页渲染（快照落库前已完成服务端净化与真脱敏） */
+export function sharedPageHtml(page: Pick<ResumePage, "layout" | "sections">) {
+  return renderPageHtml(page, { sanitize: false });
+}
+
 export function summarizeResume(resume: YizhiResume): ResumeSummary {
   return {
     id: resume.metadata.id,

@@ -13,6 +13,7 @@ import {
   Redo2,
   Save,
   Settings,
+  Share2,
   Sliders,
   Terminal,
   Trash2,
@@ -25,6 +26,7 @@ import { useEffect, useState } from "react";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { InsertMenu } from "@/components/layout/insert-menu";
+import { ShareDialog } from "@/components/layout/share-dialog";
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -50,6 +52,7 @@ export const AppTopBar: React.FC = () => {
   const router = useRouter();
   const openSettings = useSettingsDialog((state) => state.openDialog);
   const [settingsShortcut, setSettingsShortcut] = useState("Ctrl+,");
+  const [shareOpen, setShareOpen] = useState(false);
   const { canUndo, canRedo, undo, redo, undoShortcut, redoShortcut } =
     useResumeHistory();
   const { save, saving, dirty, saveHint, saveShortcut } = useResumeSave();
@@ -177,6 +180,15 @@ export const AppTopBar: React.FC = () => {
               </MenubarItem>
 
               <MenubarSeparator />
+
+              <MenubarItem
+                onClick={() => setShareOpen(true)}
+                className="text-xs gap-2 cursor-pointer"
+                data-testid="resume-share"
+              >
+                <Share2 className="size-3.5 text-slate-500" />
+                <span>分享</span>
+              </MenubarItem>
 
               <MenubarSub>
                 <MenubarSubTrigger className="text-xs gap-2 cursor-pointer">
@@ -315,6 +327,8 @@ export const AppTopBar: React.FC = () => {
           <SiGithub className="w-3.5 h-3.5" />
         </a>
       </div>
+
+      <ShareDialog open={shareOpen} onOpenChange={setShareOpen} />
     </header>
   );
 };

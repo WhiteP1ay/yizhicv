@@ -85,8 +85,15 @@
   }
 
   .cv-preview-blur .cv-image-frame[data-blur="true"] .cv-image-el,
-  .cv-preview-blur img[data-blur="true"] {
-    filter: blur(10px) !important;
+  .cv-preview-blur img[data-blur="true"],
+  .cv-redacted-image {
+    filter: blur(8px) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .cv-redacted {
+    filter: blur(5.5px) !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

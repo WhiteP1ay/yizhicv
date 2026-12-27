@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="160" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e2e8f0" />
+      <stop offset="100%" stop-color="#cbd5e1" />
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" />
+    </filter>
+  </defs>
+  <rect width="160" height="200" fill="url(#bg)" />
+  <g filter="url(#soft)" opacity="0.72">
+    <circle cx="80" cy="72" r="30" fill="#64748b" />
+    <path d="M24 196C28 148 50 124 80 124C110 124 132 148 136 196H24Z" fill="#475569" />
+  </g>
+</svg>

@@ -32,7 +32,7 @@ export function readPlatformKey() {
   return key || null;
 }
 
-function readBaseUrl() {
+export function readBaseUrl() {
   const raw = process.env.DEEPSEEK_BASE_URL?.trim() || DEFAULT_BASE_URL;
   if (!raw.startsWith("https://")) return DEFAULT_BASE_URL;
   return raw.replace(/\/$/, "");

@@ -85,6 +85,13 @@
       "when": 1795165279042,
       "tag": "0011_ai_byok_siliconflow",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798285175079,
+      "tag": "0012_resume_shares",
+      "breakpoints": true
     }
   ]
 }

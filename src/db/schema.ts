@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -310,9 +311,42 @@ export const resumes = pgTable(
   (table) => [index().on(table.userId, table.updatedAt)],
 );
 
-export const resumesRelations = relations(resumes, ({ one }) => ({
+export const resumesRelations = relations(resumes, ({ one, many }) => ({
   user: one(users, {
     fields: [resumes.userId],
+    references: [users.id],
+  }),
+  shares: many(resumeShares),
+}));
+
+/** 公开分享的简历快照（脱敏版在落库前即已完成真实替换，不保存原始敏感文本与头像地址）。 */
+export const resumeShares = pgTable(
+  "resume_shares",
+  {
+    id: text("id").primaryKey(),
+    resumeId: uuid("resume_id")
+      .notNull()
+      .references(() => resumes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    redacted: boolean("redacted").notNull().default(false),
+    snapshot: jsonb("snapshot").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index().on(table.resumeId), index().on(table.userId)],
+);
+
+export const resumeSharesRelations = relations(resumeShares, ({ one }) => ({
+  resume: one(resumes, {
+    fields: [resumeShares.resumeId],
+    references: [resumes.id],
+  }),
+  user: one(users, {
+    fields: [resumeShares.userId],
     references: [users.id],
   }),
 }));

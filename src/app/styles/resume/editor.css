@@ -38,6 +38,19 @@
   color: transparent !important;
 }
 
+/* 公开分享真脱敏样式：服务端已将敏感内容替换为等宽占位符，此处叠加纯强模糊且不影响排版 */
+.cv-redacted {
+  filter: blur(5.5px);
+  user-select: none;
+  pointer-events: none;
+}
+
+.cv-redacted-image {
+  filter: blur(6px);
+  user-select: none;
+  pointer-events: none;
+}
+
 /* 画布内联直接编辑微调 */
 .cv-inline-editor {
   outline: none !important;
