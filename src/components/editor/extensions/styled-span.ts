@@ -1,29 +1,8 @@
 import { Mark, mergeAttributes } from "@tiptap/core";
+import { sanitizeInlineStyle } from "@/lib/shared/sanitize-html";
 
-export interface StyledSpanAttrs {
-  className?: string;
-  style?: string;
-  span?: string;
-  badge?: string;
-}
-
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    styledSpan: {
-      /** 给选中文本套用带 class / data-badge / data-span / style 的无损行内 span */
-      setStyledSpan: (attrs: StyledSpanAttrs) => ReturnType;
-      /** 移除选中文本的 StyledSpan 标记 */
-      unsetStyledSpan: () => ReturnType;
-    };
-  }
-}
-
-function sanitizeInlineStyle(raw: string | null): string | null {
-  if (!raw) return null;
-  const cleaned = raw
-    .replace(/url\s*\([^)]*\)/gi, "")
-    .replace(/expression\s*\([^)]*\)/gi, "")
-    .trim();
+function cleanStyle(raw: string | null): string | null {
+  const cleaned = sanitizeInlineStyle(raw);
   return cleaned || null;
 }
 
@@ -47,8 +26,7 @@ export const StyledSpan = Mark.create({
       },
       style: {
         default: null,
-        parseHTML: (element) =>
-          sanitizeInlineStyle(element.getAttribute("style")),
+        parseHTML: (element) => cleanStyle(element.getAttribute("style")),
         renderHTML: (attrs) => (attrs.style ? { style: attrs.style } : {}),
       },
       span: {
@@ -72,7 +50,6 @@ export const StyledSpan = Mark.create({
         priority: 40,
         getAttrs: (node) => {
           if (!(node instanceof HTMLElement)) return false;
-          // 跳过已有专用语义的 span（图标、脱敏、技能条内部标签）
           if (node.getAttribute("data-type") === "resume-icon") return false;
           if (
             node.getAttribute("data-blur") === "true" ||
@@ -91,12 +68,11 @@ export const StyledSpan = Mark.create({
           const span = node.getAttribute("data-span");
           const badge = node.getAttribute("data-badge");
 
-          // 仅匹配显式带 class / data-span / data-badge 的 span，避免抢占纯 TextStyle span
           if (!className && !span && !badge) return false;
 
           return {
             className: className || null,
-            style: sanitizeInlineStyle(node.getAttribute("style")),
+            style: cleanStyle(node.getAttribute("style")),
             span,
             badge,
           };
@@ -107,23 +83,5 @@ export const StyledSpan = Mark.create({
 
   renderHTML({ HTMLAttributes }) {
     return ["span", mergeAttributes(HTMLAttributes), 0];
-  },
-
-  addCommands() {
-    return {
-      setStyledSpan:
-        (attrs) =>
-        ({ commands }) =>
-          commands.setMark(this.name, {
-            className: attrs.className ?? null,
-            style: sanitizeInlineStyle(attrs.style ?? null),
-            span: attrs.span ?? null,
-            badge: attrs.badge ?? null,
-          }),
-      unsetStyledSpan:
-        () =>
-        ({ commands }) =>
-          commands.unsetMark(this.name),
-    };
   },
 });

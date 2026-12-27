@@ -9,39 +9,43 @@ import {
   flushResumeBeforeNavigate,
 } from "@/lib/client/resume-library";
 import { parseResumeDocument } from "@/lib/shared/resume-document";
+import { useActiveEditorStore } from "@/store/active-editor";
 import { confirmDialog } from "@/store/confirm-dialog";
 import { useResumeStore } from "@/store/resume";
-import { getResumeExportName, yizhiResumeSchema } from "@/types/resume";
+import { useWorkspaceStore } from "@/store/workspace";
+import { getResumeExportName } from "@/types/resume";
+
+const MAX_IMPORT_JSON_BYTES = 2 * 1024 * 1024;
 
 interface UseResumeFileActionsOptions {
   onActionComplete?: () => void;
 }
 
 /**
- * 简历文档生命周期与文件流管理 Hook
- *
- * 核心功能：
- * 1. 新建简历：另建一份并打开，原来的简历留在列表里；
- * 2. 清空数据：二次确认后清空当前这份简历的内容，不删除其他简历；
- * 3. 导入 JSON：读取本地文件，执行 zod 规范校验，兼顾向后兼容修复；
- * 4. 导出 PDF：调用 window.print() 原生打印管线，结合 @media print 渲染纯净矢量 A4；
- * 5. 导出 JSON：序列化文档结构，利用 Blob 与动态链接下载标准 .json 文件。
+ * 简历文档生命周期与文件流管理 Hook（回调内直接读 getState，不订阅整份 resume 避免无关重渲染）
  */
 export function useResumeFileActions(
   options: UseResumeFileActionsOptions = {},
 ) {
   const { onActionComplete } = options;
   const router = useRouter();
-  const { resume, clearResume, importResume, setActiveSectionId } =
-    useResumeStore();
+  const clearResume = useResumeStore((state) => state.clearResume);
+  const importResume = useResumeStore((state) => state.importResume);
+  const setActiveEditor = useActiveEditorStore(
+    (state) => state.setActiveEditor,
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleNew = useCallback(() => {
     onActionComplete?.();
     void (async () => {
-      await flushResumeBeforeNavigate(useResumeStore.getState().resume);
-      const next = await createResume();
-      router.push(`/app/${next.metadata.id}`);
+      try {
+        await flushResumeBeforeNavigate(useResumeStore.getState().resume);
+        const next = await createResume();
+        router.push(`/app/${next.metadata.id}`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "简历暂时建不了");
+      }
     })();
   }, [onActionComplete, router]);
 
@@ -59,35 +63,41 @@ export function useResumeFileActions(
     })();
   }, [clearResume, onActionComplete]);
 
-  // 3. 触发导入文件选择器
   const triggerImport = useCallback(() => {
     onActionComplete?.();
     fileInputRef.current?.click();
   }, [onActionComplete]);
 
-  // 4. 处理 JSON 文件导入（严格按多页 pages 规范校验）
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
+      e.target.value = "";
       if (!file) return;
+      if (file.size > MAX_IMPORT_JSON_BYTES) {
+        toast.error("导入失败：JSON 文件不能超过 2MB");
+        return;
+      }
 
       const reader = new FileReader();
       reader.onload = (event) => {
         try {
           const raw = JSON.parse(event.target?.result as string);
-          const parsed = yizhiResumeSchema.safeParse(raw);
-
-          if (!parsed.success) {
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
             toast.error("导入失败：文件格式不符合一纸简历规范");
             return;
           }
-
+          const current = useResumeStore.getState().resume;
+          const rawMeta =
+            raw.metadata && typeof raw.metadata === "object"
+              ? (raw.metadata as Record<string, unknown>)
+              : {};
+          // 单次走 parseResumeDocument 完成 Schema 校验与 HTML/CSS 净化
           const imported = parseResumeDocument({
-            ...parsed.data,
+            ...raw,
             metadata: {
-              ...parsed.data.metadata,
-              id: resume.metadata.id,
-              createdAt: resume.metadata.createdAt,
+              ...rawMeta,
+              id: current.metadata.id,
+              createdAt: current.metadata.createdAt,
               updatedAt: new Date().toISOString(),
             },
           });
@@ -102,15 +112,18 @@ export function useResumeFileActions(
         }
       };
       reader.readAsText(file);
-      e.target.value = "";
     },
-    [resume, importResume],
+    [importResume],
   );
 
-  // 4. 导出 PDF：等菜单关闭、清理选中态，并临时设置文档标题作为默认 PDF 文件名
+  /**
+   * 导出 PDF：
+   * - 脱敏模式下启用打印专用真脱敏视图（服务端同款等宽占位字符 + 匿名占位图），杜绝 PDF 底层明文泄露；
+   * - 普通模式直接打印实时画布。
+   */
   const exportPdf = useCallback(() => {
     onActionComplete?.();
-    setActiveSectionId(null);
+    setActiveEditor(null, null);
     if (
       document.activeElement instanceof HTMLElement &&
       document.activeElement.tagName !== "BODY"
@@ -118,33 +131,40 @@ export function useResumeFileActions(
       document.activeElement.blur();
     }
 
+    const current = useResumeStore.getState().resume;
+    const useRedactedPrint = Boolean(current.settings.isBlurMode);
+    if (useRedactedPrint) {
+      useWorkspaceStore.getState().setPrintingRedacted(true);
+    }
+
     const previousTitle = document.title;
-    const exportTitle = getResumeExportName(resume);
-    document.title = exportTitle;
+    document.title = getResumeExportName(current);
 
     let restored = false;
-    const restoreTitle = () => {
+    const restore = () => {
       if (restored) return;
       restored = true;
       document.title = previousTitle;
-      window.removeEventListener("afterprint", restoreTitle);
+      if (useRedactedPrint) {
+        useWorkspaceStore.getState().setPrintingRedacted(false);
+      }
+      window.removeEventListener("afterprint", restore);
     };
-    window.addEventListener("afterprint", restoreTitle);
+    window.addEventListener("afterprint", restore);
 
     window.setTimeout(() => {
       window.print();
-      // 某些浏览器或取消打印时的兜底恢复
-      window.setTimeout(restoreTitle, 1000);
+      window.setTimeout(restore, 1000);
     }, 120);
-  }, [onActionComplete, resume, setActiveSectionId]);
+  }, [onActionComplete, setActiveEditor]);
 
-  // 5. 导出 JSON
   const exportJson = useCallback(() => {
     onActionComplete?.();
-    const jsonString = JSON.stringify(resume, null, 2);
+    const current = useResumeStore.getState().resume;
+    const jsonString = JSON.stringify(current, null, 2);
     const blob = new Blob([jsonString], { type: "application/json" });
     const url = URL.createObjectURL(blob);
-    const fileName = `${getResumeExportName(resume)}.json`;
+    const fileName = `${getResumeExportName(current)}.json`;
 
     const a = document.createElement("a");
     a.href = url;
@@ -153,7 +173,7 @@ export function useResumeFileActions(
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-  }, [resume, onActionComplete]);
+  }, [onActionComplete]);
 
   return {
     fileInputRef,

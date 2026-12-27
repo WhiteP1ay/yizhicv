@@ -2,36 +2,33 @@
 
 import type React from "react";
 import { useCallback, useEffect } from "react";
-import { Toaster } from "sonner";
 import { SettingsDialog } from "@/components/ai/settings-dialog";
 import { A4PaperCanvas } from "@/components/canvas/a4-paper-canvas";
 import { ImageTray } from "@/components/canvas/image-tray";
 import { AppTopBar } from "@/components/layout/app-top-bar";
 import { AuthGate } from "@/components/layout/auth-gate";
-import { LoginDialog } from "@/components/layout/login-dialog";
+import { ShareDialog } from "@/components/layout/share-dialog";
 import { ContextInspector } from "@/components/panel/context-inspector";
 import { RightPanel } from "@/components/panel/right-panel";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Loading } from "@/components/ui/loading";
 import { useResumeDocument } from "@/hooks/use-resume-document";
 import { useActiveEditorStore } from "@/store/active-editor";
-import { useResumeStore } from "@/store/resume";
 
 export function ResumeEditor({ resumeId }: { resumeId: string }) {
   const ready = useResumeDocument(resumeId);
-  const { setActiveSectionId } = useResumeStore();
-  const { setActiveEditor } = useActiveEditorStore();
+  const setActiveEditor = useActiveEditorStore(
+    (state) => state.setActiveEditor,
+  );
 
   const handleDeselect = useCallback(() => {
-    setActiveSectionId(null);
-    setActiveEditor(null);
+    setActiveEditor(null, null);
     if (
       document.activeElement instanceof HTMLElement &&
       document.activeElement.tagName !== "BODY"
     ) {
       document.activeElement.blur();
     }
-  }, [setActiveSectionId, setActiveEditor]);
+  }, [setActiveEditor]);
 
   const handleWorkspacePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
@@ -51,7 +48,23 @@ export function ResumeEditor({ resumeId }: { resumeId: string }) {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleDeselect();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // 弹窗、确认框、下拉菜单或表单输入处于激活态时，不抢占 Esc 清除画布选中
+      if (
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"]',
+        )
+      ) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA")
+      ) {
+        return;
+      }
+      handleDeselect();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -86,10 +99,8 @@ export function ResumeEditor({ resumeId }: { resumeId: string }) {
       </AuthGate>
 
       <ImageTray />
-      <LoginDialog />
       <SettingsDialog />
-      <ConfirmDialog />
-      <Toaster position="top-center" richColors />
+      <ShareDialog />
     </div>
   );
 }

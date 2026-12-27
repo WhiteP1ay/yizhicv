@@ -5,6 +5,9 @@ import { create } from "zustand";
 
 export type FocusedCanvasTarget = "editor" | "columnDivider" | null;
 
+/**
+ * 编辑器焦点与活跃模块单一数据源（不再与 useResumeStore 双份维护 activeSectionId）。
+ */
 interface ActiveEditorState {
   editor: Editor | null;
   activeSectionId: string | null;
@@ -12,6 +15,7 @@ interface ActiveEditorState {
   selectionTick: number;
   editors: Record<string, Editor>;
   setActiveEditor: (editor: Editor | null, sectionId?: string | null) => void;
+  setActiveSectionId: (sectionId: string | null) => void;
   setFocusedTarget: (target: FocusedCanvasTarget) => void;
   registerEditor: (id: string, editor: Editor) => void;
   unregisterEditor: (id: string) => void;
@@ -31,11 +35,23 @@ export const useActiveEditorStore = create<ActiveEditorState>((set, get) => ({
       activeSectionId: sectionId,
       focusedTarget: editor ? "editor" : null,
     }),
+  setActiveSectionId: (sectionId) =>
+    set((state) => {
+      if (!sectionId) {
+        return { activeSectionId: null };
+      }
+      const matched = state.editors[sectionId];
+      return {
+        activeSectionId: sectionId,
+        ...(matched && !matched.isDestroyed
+          ? { editor: matched, focusedTarget: "editor" as const }
+          : {}),
+      };
+    }),
   setFocusedTarget: (focusedTarget) => set({ focusedTarget }),
   registerEditor: (id, editor) =>
     set((state) => ({
       editors: { ...state.editors, [id]: editor },
-      // 如果当前没有 active editor，默认把第一个注册的设为 fallback，但不标记为已选中
       editor: state.editor ?? editor,
       activeSectionId: state.activeSectionId ?? id,
     })),

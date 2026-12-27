@@ -26,6 +26,14 @@ export class AiThreadError extends Error {
   }
 }
 
+function clampThreadTimestamp(value?: number): number {
+  const now = Date.now();
+  if (typeof value !== "number" || !Number.isFinite(value)) return now;
+  const min = Date.UTC(2020, 0, 1);
+  const max = now + 60_000;
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
 export function parseStoredThread(value: unknown): AiThread | null {
   const parsed = aiThreadSchema.safeParse(value);
   if (!parsed.success) return null;
@@ -34,7 +42,7 @@ export function parseStoredThread(value: unknown): AiThread | null {
   return {
     id,
     title: customTitle || titleFromMessages(messages),
-    updatedAt: updatedAt ?? Date.now(),
+    updatedAt: clampThreadTimestamp(updatedAt),
     messages,
   };
 }
@@ -70,9 +78,10 @@ async function writeThread(tx: Tx, userId: string, thread: AiThread) {
   if (existing && existing.userId !== userId) {
     throw new AiThreadError("找不到这段对话", 404);
   }
-  if (existing && existing.updatedAt.getTime() > thread.updatedAt) return;
+  const safeUpdatedAt = clampThreadTimestamp(thread.updatedAt);
+  if (existing && existing.updatedAt.getTime() > safeUpdatedAt) return;
 
-  const updatedAt = new Date(thread.updatedAt);
+  const updatedAt = new Date(safeUpdatedAt);
   const written = await tx
     .insert(aiThreads)
     .values({
@@ -144,16 +153,6 @@ export async function readAiThread(
 export async function saveAiThread(userId: string, thread: AiThread) {
   await db.transaction(async (tx) => {
     await writeThread(tx, userId, thread);
-    await pruneThreads(tx, userId);
-  });
-}
-
-export async function importAiThreads(userId: string, threads: AiThread[]) {
-  const next = threads.slice(0, AI_THREAD_LIMIT);
-  await db.transaction(async (tx) => {
-    for (const thread of next) {
-      await writeThread(tx, userId, thread);
-    }
     await pruneThreads(tx, userId);
   });
 }

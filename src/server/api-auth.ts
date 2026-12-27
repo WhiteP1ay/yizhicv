@@ -20,7 +20,7 @@ type ApiHandler<C extends ApiRouteContext | undefined> = C extends undefined
 
 /**
  * 受保护 API 的统一鉴权包装：校验会话后将 user 注入 handler。
- * 须配合 `src/middleware.ts`（无 session cookie 时提前 401）。
+ * 须配合 `src/proxy.ts`（无 session cookie 时提前 401）。
  */
 export function withApiAuth(
   handler: ApiHandler<undefined>,
@@ -28,9 +28,7 @@ export function withApiAuth(
 export function withApiAuth<C extends ApiRouteContext>(
   handler: ApiHandler<C>,
 ): (request: NextRequest, context: C) => Promise<ApiResult>;
-export function withApiAuth(
-  handler: ApiHandler<ApiRouteContext | undefined>,
-) {
+export function withApiAuth(handler: ApiHandler<ApiRouteContext | undefined>) {
   return async (
     request: NextRequest,
     context?: ApiRouteContext,
@@ -38,9 +36,7 @@ export function withApiAuth(
     const auth = await requireCurrentUser(request);
     if (auth instanceof NextResponse) return auth;
     if (context === undefined) {
-      return (
-        handler as ApiHandler<undefined>
-      )(request, auth);
+      return (handler as ApiHandler<undefined>)(request, auth);
     }
     return (handler as ApiHandler<ApiRouteContext>)(request, auth, context);
   };

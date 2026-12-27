@@ -6,6 +6,7 @@ import {
   ResumeError,
   readResume,
   removeResume,
+  renameResumeTitle,
   saveResume,
 } from "@/server/resumes";
 
@@ -53,12 +54,28 @@ export const PUT = withApiAuth<IdParams>(async (request, user, { params }) => {
   }
 });
 
-export const DELETE = withApiAuth<IdParams>(async (_request, user, { params }) => {
-  const { id } = await params;
-  try {
-    await removeResume(user.id, id);
-    return NextResponse.json({ id });
-  } catch (error) {
-    return failure(error, "这份简历删不掉");
-  }
-});
+export const PATCH = withApiAuth<IdParams>(
+  async (request, user, { params }) => {
+    const { id } = await params;
+    const body = await readJsonObject(request);
+    const title = typeof body.title === "string" ? body.title : "";
+    try {
+      const updated = await renameResumeTitle(user.id, id, title);
+      return NextResponse.json(updated);
+    } catch (error) {
+      return failure(error, "名字没有改成");
+    }
+  },
+);
+
+export const DELETE = withApiAuth<IdParams>(
+  async (_request, user, { params }) => {
+    const { id } = await params;
+    try {
+      await removeResume(user.id, id);
+      return NextResponse.json({ id });
+    } catch (error) {
+      return failure(error, "这份简历删不掉");
+    }
+  },
+);

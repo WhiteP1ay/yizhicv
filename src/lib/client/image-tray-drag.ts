@@ -1,4 +1,4 @@
-import "@/lib/client/require-browser";
+import "client-only";
 
 export const IMAGE_TRAY_DRAG_TYPE = "application/x-yizhicv-image";
 

@@ -1,0 +1,2 @@
+ALTER TABLE "identities" DROP CONSTRAINT "identities_provider_check";--> statement-breakpoint
+ALTER TABLE "identities" ADD CONSTRAINT "identities_provider_check" CHECK ("identities"."provider" in ('github', 'google', 'phone'));

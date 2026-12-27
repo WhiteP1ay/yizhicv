@@ -229,6 +229,7 @@ function sideLayoutPlugins() {
   const stopListening = () => {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
     listening = false;
   };
 
@@ -365,6 +366,7 @@ function sideLayoutPlugins() {
                 listening = true;
                 window.addEventListener("pointermove", onMove);
                 window.addEventListener("pointerup", onUp);
+                window.addEventListener("pointercancel", onUp);
               }
               return true;
             }

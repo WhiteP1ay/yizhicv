@@ -14,13 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { ResumeIconVariant } from "@/components/editor/extensions/resume-icon";
 import { ImageLibraryDialog } from "@/components/panel/image-library-dialog";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ImageLinkDialog } from "@/components/panel/image-link-dialog";
 import {
   MenubarContent,
   MenubarItem,
@@ -29,11 +23,11 @@ import {
   MenubarTrigger,
 } from "@/components/ui/menubar";
 import { insertAndSelectAtomNode } from "@/lib/client/editor-insert";
-import { fileNameFromImageUrl, isRemoteImageUrl } from "@/lib/shared/image-url";
+import { fileNameFromImageUrl } from "@/lib/shared/image-url";
 import type { SvgElementSpec } from "@/lib/shared/resume-icons";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { useImageTray } from "@/store/image-tray";
-import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 
 const IconLibraryDialog = dynamic(
   () =>
@@ -48,11 +42,10 @@ export const InsertMenu: React.FC = () => {
     (state) => state.getEffectiveEditor,
   );
   const addToTray = useImageTray((state) => state.add);
-  const setTrayOpen = useResumeStore((state) => state.setImageTrayOpen);
+  const setTrayOpen = useWorkspaceStore((state) => state.setImageTrayOpen);
 
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
-  const [link, setLink] = useState("");
   const [iconLibraryOpen, setIconLibraryOpen] = useState(false);
   const [iconVariant, setIconVariant] = useState<ResumeIconVariant>("plain");
   const [iconSize, setIconSize] = useState(14);
@@ -64,24 +57,6 @@ export const InsertMenu: React.FC = () => {
       return null;
     }
     return editor;
-  };
-
-  const confirmLink = () => {
-    const src = link.trim();
-    if (!isRemoteImageUrl(src)) {
-      toast.error("请输入 http 或 https 图片地址");
-      return;
-    }
-    addToTray([
-      {
-        src,
-        name: fileNameFromImageUrl(src),
-        stored: false,
-      },
-    ]);
-    setTrayOpen(true);
-    setLink("");
-    setLinkOpen(false);
   };
 
   const handleInsertSideLayout = () => {
@@ -184,33 +159,20 @@ export const InsertMenu: React.FC = () => {
         </MenubarContent>
       </MenubarMenu>
 
-      <Dialog
+      <ImageLinkDialog
         open={linkOpen}
-        onOpenChange={(open) => {
-          setLinkOpen(open);
-          if (!open) setLink("");
+        onOpenChange={setLinkOpen}
+        onConfirm={(src) => {
+          addToTray([
+            {
+              src,
+              name: fileNameFromImageUrl(src),
+              stored: false,
+            },
+          ]);
+          setTrayOpen(true);
         }}
-      >
-        <DialogContent className="gap-4 p-5 sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-sm font-semibold text-slate-800">
-              网络图片
-            </DialogTitle>
-          </DialogHeader>
-          <input
-            value={link}
-            onChange={(event) => setLink(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") confirmLink();
-            }}
-            placeholder="https://example.com/photo.png"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-          />
-          <Button type="button" onClick={confirmLink}>
-            确认
-          </Button>
-        </DialogContent>
-      </Dialog>
+      />
 
       <ImageLibraryDialog open={libraryOpen} onOpenChange={setLibraryOpen} />
 

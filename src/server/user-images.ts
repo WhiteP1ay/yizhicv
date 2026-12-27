@@ -2,9 +2,13 @@ import "server-only";
 import { and, desc, eq, ilike, lt, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db, userImages, users } from "@/db";
-import { IMAGE_UPLOAD_TYPES, type ImageUploadType } from "@/lib/shared/image-upload";
+import {
+  IMAGE_UPLOAD_TYPES,
+  type ImageUploadType,
+} from "@/lib/shared/image-upload";
 import {
   deleteStoredObject,
+  headStoredObject,
   objectKeyFromPublicUrl,
   publicUrlFor,
   signStoredUpload,
@@ -133,6 +137,15 @@ export async function completeUserImage(userId: string, imageId: string) {
       ok: false as const,
       status: 409,
       message: "上传已过期，请重新选择",
+    };
+  }
+
+  const exists = await headStoredObject(row.objectKey);
+  if (!exists) {
+    return {
+      ok: false as const,
+      status: 409,
+      message: "文件尚未上传到对象存储，请重新上传",
     };
   }
 

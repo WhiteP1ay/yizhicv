@@ -1,4 +1,4 @@
-import "@/lib/client/require-browser";
+import "client-only";
 
 export async function releaseStoredImage(src: string) {
   try {
@@ -11,9 +11,4 @@ export async function releaseStoredImage(src: string) {
   } catch {
     return false;
   }
-}
-
-export async function releaseStoredImages(srcs: string[]) {
-  const results = await Promise.all(srcs.map((src) => releaseStoredImage(src)));
-  return results.every(Boolean);
 }

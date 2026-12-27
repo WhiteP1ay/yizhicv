@@ -23,6 +23,7 @@ export function SegmentedControl<T extends string>({
   onValueChange,
   columns,
   size = "md",
+  disabled = false,
   className,
   itemClassName,
 }: {
@@ -31,13 +32,16 @@ export function SegmentedControl<T extends string>({
   onValueChange: (value: T) => void;
   columns?: 2 | 3 | 4;
   size?: keyof typeof itemSize;
+  disabled?: boolean;
   className?: string;
   itemClassName?: string;
 }) {
   return (
     <ToggleGroup
+      disabled={disabled}
       value={value ? [value] : []}
       onValueChange={(next) => {
+        if (disabled) return;
         const picked = next[next.length - 1];
         if (options.some((option) => option.value === picked)) {
           onValueChange(picked as T);
@@ -49,6 +53,7 @@ export function SegmentedControl<T extends string>({
         columns === 3 && "grid grid-cols-3",
         columns === 4 && "grid grid-cols-4",
         !columns && "flex flex-wrap",
+        disabled && "bg-slate-50 opacity-55",
         className,
       )}
     >
@@ -58,10 +63,11 @@ export function SegmentedControl<T extends string>({
           <ToggleGroupItem
             key={option.value}
             value={option.value}
+            disabled={disabled}
             title={option.title ?? option.label}
             onPointerDown={(event) => event.preventDefault()}
             className={cn(
-              "cursor-pointer rounded border border-transparent font-medium text-slate-600 shadow-none transition-colors hover:bg-slate-100 hover:text-slate-900 data-pressed:bg-slate-900 data-pressed:text-white data-pressed:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400/35",
+              "cursor-pointer rounded border border-transparent font-medium text-slate-600 shadow-none transition-colors hover:bg-slate-100 hover:text-slate-900 data-pressed:bg-slate-900 data-pressed:text-white data-pressed:shadow-none disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400/35",
               itemSize[size],
               itemClassName,
             )}

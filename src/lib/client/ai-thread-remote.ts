@@ -1,6 +1,8 @@
-import "@/lib/client/require-browser";
+import "client-only";
 
 import type { AiThread, AiThreadSummary } from "@/lib/shared/ai-threads";
+
+const KEEPALIVE_MAX_BYTES = 60_000;
 
 async function readError(response: Response, fallback: string) {
   const data: { message?: string } = await response.json().catch(() => ({}));
@@ -25,11 +27,19 @@ export async function readRemoteThread(id: string): Promise<AiThread | null> {
   return (await response.json()) as AiThread;
 }
 
-export async function saveRemoteThread(thread: AiThread) {
+export async function saveRemoteThread(
+  thread: AiThread,
+  options?: { keepalive?: boolean },
+) {
+  const body = JSON.stringify(thread);
+  const useKeepalive =
+    Boolean(options?.keepalive) &&
+    new TextEncoder().encode(body).length <= KEEPALIVE_MAX_BYTES;
   const response = await fetch("/api/ai/threads", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(thread),
+    body,
+    ...(useKeepalive ? { keepalive: true } : {}),
   });
   if (!response.ok) {
     throw new Error(await readError(response, "对话暂时存不下"));

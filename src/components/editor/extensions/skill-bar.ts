@@ -2,18 +2,6 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { SkillBarNodeView } from "@/components/editor/node-views/skill-bar-node-view";
 
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    skillBar: {
-      insertSkillBar: (attrs?: {
-        label?: string;
-        level?: number;
-        color?: string;
-      }) => ReturnType;
-    };
-  }
-}
-
 export const SkillBar = Node.create({
   name: "skillBar",
   group: "block",
@@ -76,43 +64,5 @@ export const SkillBar = Node.create({
       ],
       ["span", { class: "cv-skill-bar-value" }, `${level}%`],
     ];
-  },
-
-  addCommands() {
-    return {
-      insertSkillBar:
-        (attrs) =>
-        ({ chain, state, tr, dispatch }) => {
-          const label = attrs?.label?.trim() || "专业技能";
-          const level = Math.max(
-            0,
-            Math.min(100, Math.round(attrs?.level ?? 80)),
-          );
-          const color = attrs?.color ?? "";
-
-          const selection = state.selection as {
-            node?: { type: { name: string }; attrs: Record<string, unknown> };
-            from: number;
-          };
-          if (selection.node && selection.node.type.name === this.name) {
-            if (dispatch) {
-              tr.setNodeMarkup(selection.from, undefined, {
-                ...selection.node.attrs,
-                label,
-                level,
-                color,
-              });
-            }
-            return true;
-          }
-
-          return chain()
-            .insertContent({
-              type: this.name,
-              attrs: { label, level, color },
-            })
-            .run();
-        },
-    };
   },
 });

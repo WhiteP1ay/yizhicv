@@ -42,6 +42,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# generated assets
+/public/icons-catalog.json
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

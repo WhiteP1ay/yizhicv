@@ -1,28 +1,14 @@
-import "server-only";
+#!/usr/bin/env node
 
 import fs from "node:fs";
 import path from "node:path";
-import type { SvgElementSpec } from "@/lib/shared/resume-icons";
 
-export type IconCategoryId =
-  | "featured"
-  | "all"
-  | "contact"
-  | "work"
-  | "tech"
-  | "education"
-  | "design"
-  | "arrows"
-  | "symbols";
+const ROOT = process.cwd();
+const LUCIDE_DIR = path.join(ROOT, "node_modules/lucide-react");
+const ICONS_DIR = path.join(LUCIDE_DIR, "dist/esm/icons");
+const OUTPUT_PATH = path.join(ROOT, "public/icons-catalog.json");
 
-export interface CatalogIcon {
-  name: string;
-  elements: SvgElementSpec[];
-  categories: IconCategoryId[];
-  keywords: string;
-}
-
-export const ICON_CATEGORIES: Array<{ id: IconCategoryId; label: string }> = [
+const ICON_CATEGORIES = [
   { id: "featured", label: "简历常用" },
   { id: "all", label: "全部" },
   { id: "contact", label: "联系社交" },
@@ -87,8 +73,7 @@ const FEATURED_NAMES = [
 
 const FEATURED_SET = new Set(FEATURED_NAMES);
 
-/** 常用中文检索关键词映射，方便直接搜中文 */
-const ZH_KEYWORDS: Array<[RegExp, string]> = [
+const ZH_KEYWORDS = [
   [/phone|call|smartphone/, "电话 手机 联系"],
   [/mail|inbox|send|at-sign/, "邮箱 邮件 联系"],
   [/map|pin|navigation|compass|locate/, "地址 城市 位置 定位"],
@@ -117,7 +102,7 @@ const ZH_KEYWORDS: Array<[RegExp, string]> = [
   [/heart|thumbs|message|chat|share|bell/, "社交 评价 沟通 兴趣 爱好"],
 ];
 
-const ALLOWED_SVG_TAGS = new Set<SvgElementSpec[0]>([
+const ALLOWED_SVG_TAGS = new Set([
   "path",
   "circle",
   "rect",
@@ -127,10 +112,9 @@ const ALLOWED_SVG_TAGS = new Set<SvgElementSpec[0]>([
   "ellipse",
 ]);
 
-function classifyIcon(name: string): IconCategoryId[] {
-  const cats: IconCategoryId[] = ["all"];
+function classifyIcon(name) {
+  const cats = [];
   if (FEATURED_SET.has(name)) cats.push("featured");
-
   if (
     /phone|mail|message|chat|send|share|link|globe|map|pin|at-sign|bell|rss|github|linkedin|twitter|facebook|instagram|youtube|radio|wifi|contact|inbox|megaphone/.test(
       name,
@@ -183,29 +167,37 @@ function classifyIcon(name: string): IconCategoryId[] {
   return cats;
 }
 
-function buildKeywords(name: string): string {
-  const extra: string[] = [name, name.replace(/-/g, " ")];
+function buildZhKeywords(name) {
+  const extra = [];
   for (const [pattern, zh] of ZH_KEYWORDS) {
     if (pattern.test(name)) extra.push(zh);
   }
-  return extra.join(" ").toLowerCase();
+  return extra.join(" ");
 }
 
-let cachedCatalog: CatalogIcon[] | null = null;
-
-function loadCatalog(): CatalogIcon[] {
-  if (cachedCatalog) return cachedCatalog;
-
-  const dir = path.join(
-    process.cwd(),
-    "node_modules/lucide-react/dist/esm/icons",
+function main() {
+  const lucidePkg = JSON.parse(
+    fs.readFileSync(path.join(LUCIDE_DIR, "package.json"), "utf8"),
   );
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".mjs"));
-  const items: CatalogIcon[] = [];
-  const seen = new Set<string>();
+  const version = String(lucidePkg.version || "unknown");
+
+  if (!process.argv.includes("--force") && fs.existsSync(OUTPUT_PATH)) {
+    try {
+      const existing = JSON.parse(fs.readFileSync(OUTPUT_PATH, "utf8"));
+      if (existing.version === version && Array.isArray(existing.items)) {
+        return;
+      }
+    } catch {
+      // 文件损坏则重建
+    }
+  }
+
+  const files = fs.readdirSync(ICONS_DIR).filter((f) => f.endsWith(".mjs"));
+  const items = [];
+  const seen = new Set();
 
   for (const file of files) {
-    const content = fs.readFileSync(path.join(dir, file), "utf8");
+    const content = fs.readFileSync(path.join(ICONS_DIR, file), "utf8");
     const nameMatch = content.match(/name:\s*"([^"]+)"/);
     const nodeMatch = content.match(/node:\s*(\[\s*\[[\s\S]*?\]\s*\])/);
     if (!nameMatch || !nodeMatch) continue;
@@ -217,85 +209,50 @@ function loadCatalog(): CatalogIcon[] {
         /([{,\s])([a-zA-Z_][a-zA-Z0-9_-]*)\s*:/g,
         '$1"$2":',
       );
-      const rawNodes = JSON.parse(jsonText) as Array<
-        [string, Record<string, unknown>]
-      >;
-      const elements: SvgElementSpec[] = [];
+      const rawNodes = JSON.parse(jsonText);
+      const elements = [];
       for (const [tag, attrs] of rawNodes) {
-        if (!ALLOWED_SVG_TAGS.has(tag as SvgElementSpec[0])) continue;
-        const clean: Record<string, string> = {};
+        if (!ALLOWED_SVG_TAGS.has(tag)) continue;
+        const clean = {};
         for (const [k, v] of Object.entries(attrs)) {
           if (k === "key") continue;
           clean[k] = String(v);
         }
-        elements.push([tag as SvgElementSpec[0], clean]);
+        elements.push([tag, clean]);
       }
       if (elements.length === 0) continue;
 
       seen.add(name);
+      const zh = buildZhKeywords(name);
       items.push({
-        name,
-        elements,
-        categories: classifyIcon(name),
-        keywords: buildKeywords(name),
+        n: name,
+        e: elements,
+        c: classifyIcon(name),
+        ...(zh ? { k: zh } : {}),
       });
     } catch {
-      // 跳过异常文件
+      // 跳过异常图标文件
     }
   }
 
-  // 简历常用图标按精选顺序置前，其余按字母序排列
   const featuredRank = new Map(FEATURED_NAMES.map((n, i) => [n, i]));
   items.sort((a, b) => {
-    const ra = featuredRank.get(a.name);
-    const rb = featuredRank.get(b.name);
+    const ra = featuredRank.get(a.n);
+    const rb = featuredRank.get(b.n);
     if (ra != null && rb != null) return ra - rb;
     if (ra != null) return -1;
     if (rb != null) return 1;
-    return a.name.localeCompare(b.name);
+    return a.n.localeCompare(b.n);
   });
 
-  cachedCatalog = items;
-  return items;
+  fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
+  fs.writeFileSync(
+    OUTPUT_PATH,
+    JSON.stringify({ version, categories: ICON_CATEGORIES, items }),
+  );
+  console.log(
+    `[build-icon-catalog] generated ${items.length} Lucide icons (v${version})`,
+  );
 }
 
-export function queryLucideCatalog(options: {
-  category?: string;
-  query?: string;
-  offset?: number;
-  limit?: number;
-}) {
-  const catalog = loadCatalog();
-  const q = (options.query ?? "").trim().toLowerCase();
-  const category = (options.category || "featured") as IconCategoryId;
-  const offset = Math.max(0, options.offset ?? 0);
-  const limit = Math.max(1, Math.min(200, options.limit ?? 120));
-
-  // 有搜索词且在 featured 分类时，默认跨全量 2000+ 图标搜索，避免搜不到冷门图标
-  const effectiveCategory: IconCategoryId =
-    q && category === "featured" ? "all" : category;
-
-  const filtered = catalog.filter((item) => {
-    if (
-      effectiveCategory !== "all" &&
-      !item.categories.includes(effectiveCategory)
-    ) {
-      return false;
-    }
-    if (!q) return true;
-    return item.keywords.includes(q);
-  });
-
-  const slice = filtered.slice(offset, offset + limit).map((item) => ({
-    name: item.name,
-    elements: item.elements,
-  }));
-
-  return {
-    items: slice,
-    total: filtered.length,
-    catalogTotal: catalog.length,
-    hasMore: offset + slice.length < filtered.length,
-    categories: ICON_CATEGORIES,
-  };
-}
+main();

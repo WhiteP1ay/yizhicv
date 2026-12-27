@@ -1,14 +1,28 @@
 "use client";
 
 import { ChevronRight, FileCode, Sparkles } from "lucide-react";
+import dynamic from "next/dynamic";
 import type React from "react";
 import { useEffect, useRef } from "react";
 import { AiPanel } from "@/components/ai/ai-panel";
 import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/loading";
 import { useRightPanelResize } from "@/hooks/use-right-panel-resize";
-import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 import type { RightPanelTab } from "@/types/resume";
-import { JsonEditorPanel } from "./json-editor-panel";
+
+// 仅在开发者菜单开启 JSON 源码编辑时再加载 CodeMirror 6，减轻编辑页首屏体积
+const JsonEditorPanel = dynamic(
+  () => import("./json-editor-panel").then((mod) => mod.JsonEditorPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-1 items-center justify-center">
+        <Loading />
+      </div>
+    ),
+  },
+);
 
 interface TabItem {
   id: RightPanelTab;
@@ -17,13 +31,11 @@ interface TabItem {
 }
 
 export const RightPanel: React.FC = () => {
-  const isJsonEditorEnabled = useResumeStore(
-    (state) => state.resume.settings.isJsonEditorEnabled,
+  const isJsonEditorEnabled = useWorkspaceStore(
+    (state) => state.isJsonEditorEnabled,
   );
-  const activeTab = useResumeStore(
-    (state) => state.resume.settings.rightPanelTab,
-  );
-  const setActiveTab = useResumeStore((state) => state.setRightPanelTab);
+  const activeTab = useWorkspaceStore((state) => state.rightPanelTab);
+  const setActiveTab = useWorkspaceStore((state) => state.setRightPanelTab);
   const jsonWasEnabled = useRef(isJsonEditorEnabled);
 
   const {
@@ -35,7 +47,6 @@ export const RightPanel: React.FC = () => {
     handleDoubleClickResize,
   } = useRightPanelResize();
 
-  // 刚打开 JSON 编辑时切到该标签；关掉后回到 AI
   useEffect(() => {
     if (isJsonEditorEnabled && !jsonWasEnabled.current) {
       setIsCollapsed(false);
@@ -45,12 +56,6 @@ export const RightPanel: React.FC = () => {
     }
     jsonWasEnabled.current = isJsonEditorEnabled;
   }, [isJsonEditorEnabled, setIsCollapsed, activeTab, setActiveTab]);
-
-  useEffect(() => {
-    if (activeTab !== "ai" && activeTab !== "json") {
-      setActiveTab("ai");
-    }
-  }, [activeTab, setActiveTab]);
 
   const availableTabs: TabItem[] = [
     {
@@ -111,7 +116,6 @@ export const RightPanel: React.FC = () => {
           : "transition-[width] duration-200 ease-in-out"
       }`}
     >
-      {/* 拖拽调节宽度的左边缘分割线 */}
       <div
         data-testid="right-panel-resize-handle"
         onPointerDown={handlePointerDownResize}
@@ -128,7 +132,6 @@ export const RightPanel: React.FC = () => {
         />
       </div>
 
-      {/* 顶部栏：仅 AI 且展开时直接复用 AiPanel 单行顶栏；折叠或含 JSON 切换时显示顶栏 */}
       {(isCollapsed || !isSingleAiOnly) && (
         <div
           className={`h-10 px-2.5 border-b border-slate-100 flex items-center gap-1 flex-shrink-0 ${
@@ -167,7 +170,6 @@ export const RightPanel: React.FC = () => {
         </div>
       )}
 
-      {/* 折叠态：纵向图标快捷展开 */}
       {isCollapsed && (
         <div className="flex flex-col items-center gap-2 py-3">
           {availableTabs.map((tab) => {
@@ -195,7 +197,6 @@ export const RightPanel: React.FC = () => {
         </div>
       )}
 
-      {/* 主体：始终保持 AI 助手挂载 */}
       {!isCollapsed && (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <div

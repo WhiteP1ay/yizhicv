@@ -67,6 +67,16 @@ const shouldShowBubbleMenu = ({
   return true;
 };
 
+const getBubbleMenuContainer = () => document.body;
+
+const BUBBLE_MENU_OPTIONS = {
+  strategy: "fixed" as const,
+  placement: "top" as const,
+  offset: 8,
+  flip: true,
+  shift: { padding: 8 },
+};
+
 export const CanvasBubbleMenu: React.FC<CanvasBubbleMenuProps> = ({
   editor,
 }) => {
@@ -76,7 +86,9 @@ export const CanvasBubbleMenu: React.FC<CanvasBubbleMenuProps> = ({
     <TiptapBubbleMenu
       editor={editor}
       shouldShow={shouldShowBubbleMenu}
-      className="flex items-center gap-0.5 p-1 bg-slate-900/95 backdrop-blur-md text-white rounded-lg shadow-2xl border border-slate-700/60 z-50 animate-in fade-in zoom-in-95 duration-100"
+      appendTo={getBubbleMenuContainer}
+      options={BUBBLE_MENU_OPTIONS}
+      className="no-print flex items-center gap-0.5 p-1 bg-slate-900/95 backdrop-blur-md text-white rounded-lg shadow-2xl border border-slate-700/60 z-50 animate-in fade-in zoom-in-95 duration-100"
     >
       <Button
         type="button"

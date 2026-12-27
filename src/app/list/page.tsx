@@ -4,17 +4,14 @@ import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { AuthGate } from "@/components/layout/auth-gate";
 import { BrandLogo } from "@/components/layout/brand-logo";
-import { LoginDialog } from "@/components/layout/login-dialog";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -64,22 +61,11 @@ export default function ResumeListPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const skipSave = useRef(false);
-  const blockOpen = useRef(false);
 
   const reload = useCallback(async () => {
     const resumes = await loadResumeList();
     setResumes(resumes);
     return resumes;
-  }, []);
-
-  useEffect(() => {
-    const release = () => {
-      window.setTimeout(() => {
-        blockOpen.current = false;
-      }, 0);
-    };
-    window.addEventListener("pointerup", release);
-    return () => window.removeEventListener("pointerup", release);
   }, []);
 
   useEffect(() => {
@@ -124,6 +110,7 @@ export default function ResumeListPage() {
   };
 
   const remove = async (resume: ResumeSummary) => {
+    if (!user) return;
     const ok = await confirmDialog({
       title: "删除简历",
       description: `「${resume.title}」会被删掉，此操作不可撤销。`,
@@ -132,7 +119,7 @@ export default function ResumeListPage() {
     });
     if (!ok) return;
     try {
-      await deleteResume(resume.id);
+      await deleteResume(user.id, resume.id);
       await reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "这份简历删不掉");
@@ -147,9 +134,9 @@ export default function ResumeListPage() {
     const current = resumes.find((item) => item.id === id);
     const next = title.trim() || "未命名";
     setEditingId(null);
-    if (!current || next === current.title) return;
+    if (!user || !current || next === current.title) return;
     try {
-      await renameResume(id, next);
+      await renameResume(user.id, id, next);
       await reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "名字没有改成");
@@ -213,15 +200,8 @@ export default function ResumeListPage() {
                     <article
                       className="relative aspect-[210/297] cursor-pointer overflow-hidden rounded-sm bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/80 transition duration-200 group-hover:shadow-[0_12px_24px_rgba(15,23,42,0.12)]"
                       style={{ containerType: "inline-size" }}
-                      onMouseDown={() => {
-                        if (editingId !== resume.id) return;
-                        blockOpen.current = true;
-                      }}
                       onClick={() => {
-                        if (blockOpen.current) {
-                          blockOpen.current = false;
-                          return;
-                        }
+                        if (editingId === resume.id) return;
                         router.push(`/app/${resume.id}`);
                       }}
                       onKeyDown={(event) => {
@@ -327,7 +307,7 @@ export default function ResumeListPage() {
                     <Plus className="size-5" />
                   </span>
                   <span className="text-xs font-medium tracking-tight">
-                    {creating ? "loading" : "新建简历"}
+                    {creating ? "创建中…" : "新建简历"}
                   </span>
                 </button>
               </div>
@@ -346,13 +326,10 @@ export default function ResumeListPage() {
           showCloseButton
           className="sm:max-w-3xl gap-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl"
         >
-          <DialogHeader className="gap-1">
+          <DialogHeader>
             <DialogTitle className="text-base font-semibold text-slate-950">
-              选择简历模板
+              选择模板
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              选一套起点模板，进入编辑器后所有主题色、标题风格与分栏布局仍可自由调整
-            </DialogDescription>
           </DialogHeader>
 
           {templateDialogOpen ? (
@@ -393,18 +370,15 @@ export default function ResumeListPage() {
                         dangerouslySetInnerHTML={{ __html: previewHtml }}
                       />
                     </div>
-                    <div className="mt-2 flex items-center gap-1.5">
+                    <div className="mt-2.5 flex items-center justify-center gap-1.5">
                       <span
                         className="size-2 shrink-0 rounded-full"
                         style={{ backgroundColor: template.themeColor }}
                       />
-                      <span className="truncate text-xs font-medium text-slate-900">
+                      <span className="truncate text-xs font-medium text-slate-800 group-hover:text-slate-950">
                         {template.name}
                       </span>
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
-                      {template.description}
-                    </p>
                   </button>
                 );
               })}
@@ -412,10 +386,6 @@ export default function ResumeListPage() {
           ) : null}
         </DialogContent>
       </Dialog>
-
-      <LoginDialog />
-      <ConfirmDialog />
-      <Toaster position="top-center" richColors />
     </div>
   );
 }

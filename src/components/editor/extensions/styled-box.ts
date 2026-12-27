@@ -1,29 +1,8 @@
 import { mergeAttributes, Node } from "@tiptap/core";
+import { sanitizeInlineStyle } from "@/lib/shared/sanitize-html";
 
-export interface StyledBoxAttrs {
-  className?: string;
-  style?: string;
-  box?: string;
-  variant?: string;
-}
-
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    styledBox: {
-      /** 插入或包裹一个带 class / data-box / style 的无损 div 容器（供 AI 与自定义模板使用） */
-      insertStyledBox: (attrs?: StyledBoxAttrs) => ReturnType;
-      /** 解除当前光标所在的 StyledBox 容器包裹，保留内部内容 */
-      unwrapStyledBox: () => ReturnType;
-    };
-  }
-}
-
-function sanitizeInlineStyle(raw: string | null): string | null {
-  if (!raw) return null;
-  const cleaned = raw
-    .replace(/url\s*\([^)]*\)/gi, "")
-    .replace(/expression\s*\([^)]*\)/gi, "")
-    .trim();
+function cleanStyle(raw: string | null): string | null {
+  const cleaned = sanitizeInlineStyle(raw);
   return cleaned || null;
 }
 
@@ -49,8 +28,7 @@ export const StyledBox = Node.create({
       },
       style: {
         default: null,
-        parseHTML: (element) =>
-          sanitizeInlineStyle(element.getAttribute("style")),
+        parseHTML: (element) => cleanStyle(element.getAttribute("style")),
         renderHTML: (attrs) => (attrs.style ? { style: attrs.style } : {}),
       },
       box: {
@@ -74,18 +52,16 @@ export const StyledBox = Node.create({
         priority: 40,
         getAttrs: (node) => {
           if (!(node instanceof HTMLElement)) return false;
-          // 跳过已有专用节点扩展的 div
           if (node.getAttribute("data-type") === "skill-bar") return false;
           if (node.classList.contains("cv-skill-bar")) return false;
           if (node.classList.contains("cv-skill-bar-track")) return false;
           if (node.classList.contains("cv-skill-bar-fill")) return false;
 
           const className = (node.getAttribute("class") || "").trim();
-          const style = sanitizeInlineStyle(node.getAttribute("style"));
+          const style = cleanStyle(node.getAttribute("style"));
           const box = node.getAttribute("data-box");
           const variant = node.getAttribute("data-variant");
 
-          // 跳过历史默认模板里仅用于外包占位、无实际外观的 cv-section-block 壳子
           if (
             !box &&
             !variant &&
@@ -110,27 +86,5 @@ export const StyledBox = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ["div", mergeAttributes(HTMLAttributes), 0];
-  },
-
-  addCommands() {
-    return {
-      insertStyledBox:
-        (attrs) =>
-        ({ commands }) =>
-          commands.insertContent({
-            type: this.name,
-            attrs: {
-              className: attrs?.className ?? null,
-              style: sanitizeInlineStyle(attrs?.style ?? null),
-              box: attrs?.box ?? "card",
-              variant: attrs?.variant ?? null,
-            },
-            content: [{ type: "paragraph" }],
-          }),
-      unwrapStyledBox:
-        () =>
-        ({ commands }) =>
-          commands.lift(this.name),
-    };
   },
 });

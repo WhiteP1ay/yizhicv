@@ -31,6 +31,11 @@
     display: none !important;
   }
 
+  /* 脱敏 PDF 打印时隐藏含明文的编辑器画布，仅输出真脱敏打印层 */
+  .cv-hide-on-redacted-print {
+    display: none !important;
+  }
+
   /* 彻底复位编辑器外层壳子与画布缩放容器，避免灰底、偏移和多页截断 */
   .cv-editor-shell,
   .cv-editor-body,
@@ -38,6 +43,7 @@
   .cv-canvas-stage,
   .cv-paper-frame,
   #cv-print-target,
+  #cv-redacted-print-target,
   .cv-page-wrapper,
   .cv-paper-scale-box {
     display: block !important;

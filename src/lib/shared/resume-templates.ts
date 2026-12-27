@@ -69,11 +69,10 @@ function sidebarProfileWithPhoto(options: {
 const SUMMARY_RICH_HTML = `
 <h2>个人优势</h2>
 <ol>
-  <li>熟练掌握 TypeScript + React / Vue3 技术栈，对类型系统与组件化架构有深入理解，具备跨框架架构决策与复杂业务抽象能力。</li>
-  <li>擅长 Vite / Webpack 构建链路与运行时深度调优，主导过多端（PC / H5 / 小程序 / B 端工作台）复杂系统的性能治理。</li>
-  <li>具备全栈同构开发能力，熟悉 Next.js App Router、Node.js 与 PostgreSQL / Drizzle ORM，能够从 0 到 1 独立完成产品架构设计与交付。</li>
-  <li>深度实践 AI 工程化落地：熟悉流式对话、Tool Calling、RAG 检索、文件解析与 Token 精细化账本计费，拥有多个线上 AI 生产项目经验。</li>
-  <li>具备产品思维并长期活跃于开源社区，主导开源的现代化简历排版引擎累计获得 1,500+ Star，已服务上万名求职者制作简历。</li>
+  <li>熟练掌握 TypeScript + React / Vue3 技术栈，具备跨框架架构设计与复杂业务抽象能力。</li>
+  <li>擅长 Vite / Webpack 构建与运行时调优，主导过多端（PC / H5 / 小程序）复杂系统性能治理。</li>
+  <li>具备全栈开发能力，熟悉 Next.js App Router、Node.js 与 PostgreSQL / Drizzle ORM，可独立完成 0 到 1 交付。</li>
+  <li>深度实践 AI 工程化落地，熟悉流式对话、Tool Calling、RAG 检索与 Token 精细化计费。</li>
 </ol>
 `.trim();
 
@@ -84,24 +83,23 @@ ${sideRow(
   '<p style="text-align: right;">2023.06 - 至今</p>',
   74,
 )}
-<p>面向行业研究与企业决策的综合性 C 端平台，覆盖行业资讯、专题研报、会议招聘及 AI 问答分析，支持 PC、H5 与小程序多端形态。</p>
+<p>面向行业研究的综合性 C 端平台，覆盖行业资讯、专题研报及 AI 问答分析，支持 PC、H5 与小程序多端形态。</p>
 <ol>
-  <li>主导核心站点从传统多页混合架构向 Next.js SSR 同构架构平滑迁移，结合流式渲染与增量静态缓存策略，使核心详情页 FCP 缩短 60%，自然搜索流量显著提升。</li>
-  <li>针对 AI 问答与研报阅读等重型 SPA 模块，通过路由级代码分割、重型编辑器异步加载及 Tree-shaking 深度优化，将首屏关键资源体积控制在 1.1MB 以内。</li>
-  <li>重构前端数据层，引入预加载（Prefetching）与乐观更新机制消除高频切换延迟；搭建全链路性能埋点与错误归因告警，线上问题平均定位耗时缩短至分钟级。</li>
-  <li>基于 pnpm + Turborepo 搭建 Monorepo 跨项目组件库与设计 Token 体系，配合 Storybook 建立可视化组件规范，多端 UI 复用率提升至 75%。</li>
+  <li>主导核心站点向 Next.js SSR 同构架构平滑迁移，结合流式渲染与增量静态缓存，核心详情页 FCP 缩短 60%。</li>
+  <li>针对 AI 问答与研报阅读重型模块，通过路由级分包、编辑器异步加载与 Tree-shaking，首屏关键资源控制在 1.1MB 以内。</li>
+  <li>重构数据层引入预加载与乐观更新消除切换延迟；搭建全链路性能埋点与错误告警，线上排障缩短至分钟级。</li>
+  <li>基于 pnpm + Turborepo 搭建 Monorepo 组件库与设计 Token 体系，多端 UI 复用率提升至 75%。</li>
 </ol>
 ${sideRow(
   "<p><strong>企业级数字资产与低代码资源管理平台</strong></p>",
   '<p style="text-align: right;">2021.11 - 2023.05</p>',
   74,
 )}
-<p>基于 Vue3 + Pinia + Element Plus 构建的企业内部数字资产中心，为低代码搭建与设计协作团队提供海量素材存储、版本回溯及细粒度权限管控。</p>
+<p>基于 Vue3 + Pinia + Element Plus 构建的企业数字资产中心，提供海量素材存储、版本回溯及细粒度权限管控。</p>
 <ol>
-  <li>基于微前端架构实现主子应用解耦，解决历史业务模块强耦合与技术栈版本不一的痛点，支持 6 条业务线独立编译部署与灰度发布。</li>
-  <li>针对 GB 级大文件传输瓶颈，封装基于 Web Worker 多线程计算 MD5 的统一上传 SDK，完整实现分片上传、断点续传与秒传，上传成功率提升至 99.6%。</li>
-  <li>深度践行 Composition API，将文件权限校验、批量操作与历史版本回溯抽象为高阶 Hooks，实现业务逻辑与 UI 视图彻底解耦，大幅降低迭代维护成本。</li>
-  <li>针对资产库上万条物料同屏预览与筛选场景，引入虚拟滚动与图片按需解码，将长列表滚动帧率从明显卡顿稳定优化至 60FPS。</li>
+  <li>基于微前端实现主子应用解耦，支持 6 条业务线独立编译部署与灰度发布。</li>
+  <li>封装基于 Web Worker 多线程计算 MD5 的上传 SDK，实现分片上传、断点续传与秒传，上传成功率达 99.6%。</li>
+  <li>引入虚拟滚动与图片按需解码，解决上万条物料同屏预览卡顿问题，长列表滚动稳定 60FPS。</li>
 </ol>
 `.trim();
 
@@ -113,17 +111,16 @@ ${sideRow(
   72,
 )}
 <ol>
-  <li>负责核心前端项目组的技术方案评审与迭代管理，制定 TypeScript、代码规范与性能基线标准，保障多业务线高质量按期交付。</li>
-  <li>主导 C 端主站、AI 副驾应用及业务中台的核心架构升级与持续性能优化，显著改善用户首屏体验与交互流畅度。</li>
-  <li>定期组织团队内技术分享与代码复盘，牵头搭建内部工程化 Wiki 与脚手架体系，降低新人上手与跨团队协作成本。</li>
-  <li>与产品、设计、后端及测试团队深度协同，推动设计 Token 自动化同步与 CI/CD 质量门禁落地，整体研发交付效率提升 35%。</li>
+  <li>负责核心前端组技术方案评审与迭代管理，制定 TypeScript 规范与性能基线标准，保障多业务线高质量交付。</li>
+  <li>主导 C 端主站、AI 副驾应用及业务中台架构升级与持续调优，显著改善首屏体验与交互流畅度。</li>
+  <li>推动设计 Token 自动化同步与 CI/CD 质量门禁落地，搭建内部工程化脚手架，整体研发交付效率提升 35%。</li>
 </ol>
 ${sideRow(
   "<p><strong>云帆数科技术有限公司 · 前端开发工程师</strong></p>",
   '<p style="text-align: right;">2019.07 - 2021.06</p>',
   72,
 )}
-<p>负责企业级 ITSM 运维管理平台核心模块的前端研发与维护，涵盖值班排班日历、服务等级协议（SLA）实时监控告警及可视化流程流转引擎。</p>
+<p>负责企业级 ITSM 运维管理平台核心模块研发，涵盖值班排班日历、SLA 实时监控告警及可视化流程引擎。</p>
 `.trim();
 
 const EDUCATION_WIDE_HTML = `
@@ -325,10 +322,10 @@ export const RESUME_TEMPLATES: ResumeTemplate[] = [
     description: "灰底侧栏 + 职业证件照 + 完整项目与工程亮点，经典耐看",
     themeColor: "#0f172a",
     headingStyle: "underline",
-    fontSize: 9.2,
-    lineHeight: 1.42,
-    sectionGap: 11,
-    pagePadding: 12,
+    fontSize: 9.5,
+    lineHeight: 1.48,
+    sectionGap: 12,
+    pagePadding: 11,
     customCss: CLASSIC_SPLIT_CSS,
     layout: {
       sidebarWidth: 215,
@@ -413,10 +410,10 @@ export const RESUME_TEMPLATES: ResumeTemplate[] = [
     description: "浅蓝渐变信息卡 + 右侧证件照 + 蓝字底线标题，清爽干练",
     themeColor: "#1d4ed8",
     headingStyle: "underline",
-    fontSize: 9.2,
-    lineHeight: 1.4,
-    sectionGap: 10,
-    pagePadding: 12,
+    fontSize: 9.5,
+    lineHeight: 1.46,
+    sectionGap: 11,
+    pagePadding: 11,
     customCss: BLUE_CARD_CSS,
     layout: {
       sidebarWidth: 0,
@@ -488,10 +485,10 @@ export const RESUME_TEMPLATES: ResumeTemplate[] = [
     description: "满幅深蓝渐变顶栏 + 白边证件照 + 胶囊延伸线标题",
     themeColor: "#1e3a8a",
     headingStyle: "pill-line",
-    fontSize: 9.2,
-    lineHeight: 1.4,
-    sectionGap: 10,
-    pagePadding: 12,
+    fontSize: 9.5,
+    lineHeight: 1.46,
+    sectionGap: 11,
+    pagePadding: 11,
     customCss: NAVY_BANNER_CSS,
     layout: {
       sidebarWidth: 0,
@@ -563,10 +560,10 @@ export const RESUME_TEMPLATES: ResumeTemplate[] = [
     description: "深湖青圆形头像名片 + 贯通整页中线 + 左色条标题",
     themeColor: "#0f766e",
     headingStyle: "left-bar",
-    fontSize: 9.2,
-    lineHeight: 1.42,
-    sectionGap: 11,
-    pagePadding: 12,
+    fontSize: 9.5,
+    lineHeight: 1.48,
+    sectionGap: 12,
+    pagePadding: 11,
     customCss: EMERALD_SPLIT_CSS,
     layout: {
       sidebarWidth: 215,
@@ -664,9 +661,7 @@ export function buildResumeFromTemplate(
       language: "zh",
     },
     settings: {
-      ...defaultResume.settings,
-      customColors: [...defaultResume.settings.customColors],
-      configCards: { ...defaultResume.settings.configCards },
+      isBlurMode: false,
     },
     design: {
       ...defaultResume.design,

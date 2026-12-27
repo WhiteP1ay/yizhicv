@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { flushResumeBeforeNavigate } from "@/lib/client/resume-library";
 import { useResumeStore } from "@/store/resume";
+import { useShareDialog } from "@/store/share-dialog";
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -31,10 +32,9 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export const ShareDialog: React.FC<{
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}> = ({ open, onOpenChange }) => {
+export const ShareDialog: React.FC = () => {
+  const open = useShareDialog((state) => state.open);
+  const setOpen = useShareDialog((state) => state.setOpen);
   const [redacted, setRedacted] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [shareResult, setShareResult] = useState<{
@@ -64,7 +64,7 @@ export const ShareDialog: React.FC<{
       setShareResult(null);
       setCopied(false);
     }
-    onOpenChange(next);
+    setOpen(next);
   };
 
   const handleCreateShare = async () => {
@@ -134,8 +134,8 @@ export const ShareDialog: React.FC<{
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500">
             {shareResult
-              ? "链接已生成，点击下方链接可再次复制到剪贴板"
-              : "选择分享方式后生成公开访问链接，对方无需登录即可查看"}
+              ? "链接已生成，点击下方可再次复制"
+              : "生成公开链接，对方无需登录即可查看"}
           </DialogDescription>
         </DialogHeader>
 
@@ -161,16 +161,11 @@ export const ShareDialog: React.FC<{
                   <ShieldCheck className="size-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-semibold text-slate-900">
-                      脱敏分享
-                    </span>
-                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                      真脱敏
-                    </span>
-                  </div>
+                  <span className="text-xs font-semibold text-slate-900">
+                    脱敏分享
+                  </span>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                    在服务端将已标记脱敏的姓名、头像、电话、主页直接替换为等宽占位内容，不泄露原始数据且不破坏排版。
+                    隐藏已标记的隐私信息，原文不会出现在分享页中，适合公开展示或请人点评。
                   </p>
                 </div>
               </button>
@@ -198,8 +193,7 @@ export const ShareDialog: React.FC<{
                     原样分享
                   </span>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                    完整展示简历原始内容（不显示编辑器紫色脱敏标记），适合直接发送给
-                    HR 或面试官。
+                    显示全部内容，适合直接发给 HR 或面试官。
                   </p>
                 </div>
               </button>
@@ -242,7 +236,7 @@ export const ShareDialog: React.FC<{
                       : "bg-slate-100 text-slate-600"
                   }`}
                 >
-                  {shareResult.redacted ? "已真脱敏" : "完整原版"}
+                  {shareResult.redacted ? "已脱敏" : "原样分享"}
                 </span>
               </div>
 

@@ -6,6 +6,7 @@ import {
   createSession,
   readGithubConfig,
   readOauthState,
+  resolveAppOrigin,
   setSessionCookie,
   tokensMatch,
   upsertGithubUser,
@@ -17,7 +18,7 @@ function failed(origin: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const origin = request.nextUrl.origin;
+  const origin = resolveAppOrigin(request);
   const config = readGithubConfig();
   const code = request.nextUrl.searchParams.get("code");
   const state = request.nextUrl.searchParams.get("state");

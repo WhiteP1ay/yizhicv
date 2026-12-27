@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 import type {
   ColumnDividerLength,
   ColumnDividerStyle,
@@ -26,17 +27,16 @@ const FONT_OPTIONS: Array<{
 ];
 
 export const ColumnDividerFields: React.FC = () => {
-  const {
-    resume,
-    activePageId,
-    setDividerWidth,
-    setDividerColor,
-    setDividerStyle,
-    setDividerLength,
-  } = useResumeStore();
-  const activePage =
-    resume.pages.find((p) => p.id === activePageId) ?? resume.pages[0];
-  const layout = activePage.layout;
+  const layout = useResumeStore((state) => {
+    const activePage =
+      state.resume.pages.find((p) => p.id === state.activePageId) ??
+      state.resume.pages[0];
+    return activePage.layout;
+  });
+  const setDividerWidth = useResumeStore((state) => state.setDividerWidth);
+  const setDividerColor = useResumeStore((state) => state.setDividerColor);
+  const setDividerStyle = useResumeStore((state) => state.setDividerStyle);
+  const setDividerLength = useResumeStore((state) => state.setDividerLength);
 
   return (
     <div id="column-divider-inspector" className="space-y-3">
@@ -147,24 +147,24 @@ export const ColumnDividerFields: React.FC = () => {
 };
 
 export const LayoutSettings: React.FC = () => {
-  const {
-    resume,
-    activePageId,
-    setThemeColor,
-    setHeadingStyle,
-    setFontFamily,
-    setFontSize,
-    setLineHeight,
-    setSectionGap,
-    setPagePadding,
-    setIsPaddingHighlight,
-    resetDesign,
-  } = useResumeStore();
-
-  const { design } = resume;
-  const activePage =
-    resume.pages.find((p) => p.id === activePageId) ?? resume.pages[0];
-  const isSplitMode = (activePage?.layout.sidebarWidth ?? 0) > 0;
+  const design = useResumeStore((state) => state.resume.design);
+  const isSplitMode = useResumeStore((state) => {
+    const activePage =
+      state.resume.pages.find((p) => p.id === state.activePageId) ??
+      state.resume.pages[0];
+    return (activePage?.layout.sidebarWidth ?? 0) > 0;
+  });
+  const setThemeColor = useResumeStore((state) => state.setThemeColor);
+  const setHeadingStyle = useResumeStore((state) => state.setHeadingStyle);
+  const setFontFamily = useResumeStore((state) => state.setFontFamily);
+  const setFontSize = useResumeStore((state) => state.setFontSize);
+  const setLineHeight = useResumeStore((state) => state.setLineHeight);
+  const setSectionGap = useResumeStore((state) => state.setSectionGap);
+  const setPagePadding = useResumeStore((state) => state.setPagePadding);
+  const resetDesign = useResumeStore((state) => state.resetDesign);
+  const setIsPaddingHighlight = useWorkspaceStore(
+    (state) => state.setIsPaddingHighlight,
+  );
 
   return (
     <div data-testid="layout-inspector" className="space-y-3.5">

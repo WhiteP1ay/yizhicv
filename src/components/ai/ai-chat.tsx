@@ -33,6 +33,8 @@ import {
 import type { AiChatTurn, AiFileAttachment } from "@/lib/shared/ai-threads";
 
 const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_CHAT_API_TURNS = 40;
 const ACCEPTED_FILE_TYPES =
   ".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.csv,.json,.xlsx,.epub,.png,.jpg,.jpeg,.webp,.gif";
 
@@ -173,9 +175,21 @@ export function AiChat({
     text: string;
     reasoning: string;
   } | null>(null);
+  const streamRef = useRef<{
+    id: string;
+    text: string;
+    reasoning: string;
+  } | null>(null);
   const alive = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const updateStream = (
+    next: { id: string; text: string; reasoning: string } | null,
+  ) => {
+    streamRef.current = next;
+    setStream(next);
+  };
 
   useEffect(() => {
     alive.current = true;
@@ -198,6 +212,10 @@ export function AiChat({
     try {
       const uploaded: AiFileAttachment[] = [];
       for (const file of picked) {
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          toast.error(`「${file.name}」超过 10MB 限制`);
+          continue;
+        }
         const form = new FormData();
         form.append("file", file);
         const response = await fetch("/api/ai/files", {
@@ -265,15 +283,17 @@ export function AiChat({
           ...(reasoning ? { reasoning } : {}),
         },
       ]);
-      setStream(null);
+      updateStream(null);
     };
 
     try {
+      // 后端单次对话接口上限 40 条上下文，截断发送最近窗口（保留完整本地历史）
+      const requestHistory = history.slice(-MAX_CHAT_API_TURNS);
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: history.map((message) => ({
+          messages: requestHistory.map((message) => ({
             role: message.role,
             content: message.content,
             ...(message.files ? { files: message.files } : {}),
@@ -294,7 +314,7 @@ export function AiChat({
         const replyId = crypto.randomUUID();
         const streamed = await readPlatformStream(response.body, (next) => {
           if (!alive.current) return;
-          setStream({
+          updateStream({
             id: replyId,
             text: next.text,
             reasoning: next.reasoning,
@@ -317,7 +337,7 @@ export function AiChat({
         if (partial || reasoning) {
           commit(replyId, partial || "（已中断）", reasoning);
         } else {
-          setStream(null);
+          updateStream(null);
         }
         setError(streamed.error);
         return;
@@ -332,22 +352,21 @@ export function AiChat({
     } catch {
       if (!alive.current) return;
       if (abort.signal.aborted) {
-        setStream((current) => {
-          if (current && (current.text.trim() || current.reasoning.trim())) {
-            onMessages([
-              ...history,
-              {
-                id: current.id,
-                role: "assistant",
-                content: current.text.trim() || "（已停止生成）",
-                ...(current.reasoning.trim()
-                  ? { reasoning: current.reasoning.trim() }
-                  : {}),
-              },
-            ]);
-          }
-          return null;
-        });
+        const current = streamRef.current;
+        updateStream(null);
+        if (current && (current.text.trim() || current.reasoning.trim())) {
+          onMessages([
+            ...history,
+            {
+              id: current.id,
+              role: "assistant",
+              content: current.text.trim() || "（已停止生成）",
+              ...(current.reasoning.trim()
+                ? { reasoning: current.reasoning.trim() }
+                : {}),
+            },
+          ]);
+        }
         return;
       }
       setError("发送失败");

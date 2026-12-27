@@ -1,4 +1,4 @@
-import "@/lib/client/require-browser";
+import "client-only";
 
 import {
   parseResumeDocument,
@@ -51,15 +51,20 @@ export async function saveRemoteResume(
   }
 }
 
-export async function importRemoteResumes(resumes: YizhiResume[]) {
-  const response = await fetch("/api/resumes", {
-    method: "POST",
+export async function renameRemoteResume(id: string, title: string) {
+  const response = await fetch(`/api/resumes/${id}`, {
+    method: "PATCH",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ resumes }),
+    body: JSON.stringify({ title }),
   });
   if (!response.ok) {
-    throw new Error(await readError(response, "简历暂时同步不上"));
+    throw new Error(await readError(response, "名字没有改成"));
   }
+  return (await response.json()) as {
+    id: string;
+    title: string;
+    updatedAt: string;
+  };
 }
 
 export async function deleteRemoteResume(id: string) {

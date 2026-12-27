@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Geist } from "next/font/google";
+import { AppGlobalShell } from "@/components/layout/app-global-shell";
 import { cn } from "@/lib/shared/utils";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
@@ -12,8 +13,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={cn("font-sans", geist.variable)}>
-      <body>{children}</body>
+    <html lang="zh-CN" className={cn("font-sans", geist.variable)}>
+      <body>
+        {children}
+        <AppGlobalShell />
+      </body>
     </html>
   );
 }

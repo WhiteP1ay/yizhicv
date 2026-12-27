@@ -64,21 +64,22 @@ export function AiPanel({
   }, []);
 
   useEffect(() => {
-    const flushActive = () => {
+    const flushActive = (keepalive: boolean) => {
       const id = threadIdRef.current;
       if (!id) return;
       const thread = threadCache.current.get(id);
-      if (thread) flushThreadPersist(thread, persistError);
+      if (thread) flushThreadPersist(thread, persistError, { keepalive });
     };
+    const onPageHide = () => flushActive(true);
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") flushActive();
+      if (document.visibilityState === "hidden") flushActive(true);
     };
-    window.addEventListener("pagehide", flushActive);
+    window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.removeEventListener("pagehide", flushActive);
+      window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibility);
-      flushActive();
+      flushActive(true);
     };
   }, [persistError]);
 

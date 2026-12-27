@@ -190,15 +190,22 @@ export async function releaseDirectUse(userId: string, requestId: string) {
     const [hold] = await tx
       .select()
       .from(aiHolds)
-      .where(eq(aiHolds.id, requestId))
+      .where(and(eq(aiHolds.id, requestId), eq(aiHolds.userId, userId)))
       .limit(1);
-    if (debited || !hold || hold.userId !== userId) {
-      if (hold) await tx.delete(aiHolds).where(eq(aiHolds.id, requestId));
+    if (!hold) {
+      return balance;
+    }
+    if (debited) {
+      await tx
+        .delete(aiHolds)
+        .where(and(eq(aiHolds.id, requestId), eq(aiHolds.userId, userId)));
       return balance;
     }
 
     const next = balance + hold.amountPicoCny;
-    await tx.delete(aiHolds).where(eq(aiHolds.id, requestId));
+    await tx
+      .delete(aiHolds)
+      .where(and(eq(aiHolds.id, requestId), eq(aiHolds.userId, userId)));
     await tx
       .update(aiAccounts)
       .set({ balancePicoCny: next, updatedAt: new Date() })

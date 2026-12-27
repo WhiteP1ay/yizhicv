@@ -54,23 +54,9 @@ function extractSvgElements(container: HTMLElement): SvgElementSpec[] | null {
   return elements.length > 0 ? elements : null;
 }
 
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    resumeIcon: {
-      insertResumeIcon: (attrs?: {
-        name?: string;
-        elements?: SvgElementSpec[];
-        size?: number;
-        color?: string;
-        variant?: ResumeIconVariant;
-      }) => ReturnType;
-    };
-  }
-}
-
 /**
  * 简历行内矢量小图标节点（兼容全量 2,000+ Lucide 图标）：
- * 将矢量路径随节点自包含存储，列表缩略图与 PDF 导出 100% 离线原样渲染。
+ * 将矢量路径随节点自包含存储，列表缩略图、公开分享页与 PDF 导出 100% 离线原样渲染。
  */
 export const ResumeIcon = Node.create({
   name: "resumeIcon",
@@ -133,7 +119,6 @@ export const ResumeIcon = Node.create({
     const color = String(node.attrs.color || "");
     const variant = node.attrs.variant === "circle" ? "circle" : "plain";
 
-    // 按白名单重建全新 DOMOutputSpec（不直接复用 node.attrs 中的数组引用，满足 ProseMirror XSS 校验）
     const svgChildren = rawElements
       .filter(([tag]) => SVG_TAGS.has(tag))
       .map(([tag, attrs]) => {
@@ -175,48 +160,5 @@ export const ResumeIcon = Node.create({
         ...svgChildren,
       ],
     ];
-  },
-
-  addCommands() {
-    return {
-      insertResumeIcon:
-        (attrs) =>
-        ({ chain, state, tr, dispatch }) => {
-          const name = attrs?.name || "sparkles";
-          const elements = attrs?.elements ?? getResumeIcon(name).elements;
-          const size = Math.max(
-            10,
-            Math.min(32, Math.round(attrs?.size ?? 14)),
-          );
-          const color = attrs?.color ?? "";
-          const variant: ResumeIconVariant =
-            attrs?.variant === "circle" ? "circle" : "plain";
-
-          const selection = state.selection as {
-            node?: { type: { name: string }; attrs: Record<string, unknown> };
-            from: number;
-          };
-          if (selection.node && selection.node.type.name === this.name) {
-            if (dispatch) {
-              tr.setNodeMarkup(selection.from, undefined, {
-                ...selection.node.attrs,
-                name,
-                elements,
-                size,
-                color,
-                variant,
-              });
-            }
-            return true;
-          }
-
-          return chain()
-            .insertContent({
-              type: this.name,
-              attrs: { name, elements, size, color, variant },
-            })
-            .run();
-        },
-    };
   },
 });

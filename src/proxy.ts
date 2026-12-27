@@ -5,7 +5,7 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/shared/session-cookie";
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (!pathname.startsWith("/api/")) {
     return NextResponse.next();

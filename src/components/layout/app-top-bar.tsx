@@ -4,12 +4,14 @@ import { SiGithub } from "@icons-pack/react-simple-icons";
 import {
   Check,
   Code2,
+  Columns2,
   Download,
   FileCode,
   FilePlus,
   Files,
   Images,
   Printer,
+  RectangleVertical,
   Redo2,
   Save,
   Settings,
@@ -22,17 +24,17 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type React from "react";
-import { useEffect, useState } from "react";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { InsertMenu } from "@/components/layout/insert-menu";
-import { ShareDialog } from "@/components/layout/share-dialog";
 import {
   Menubar,
   MenubarCheckboxItem,
   MenubarContent,
   MenubarItem,
   MenubarMenu,
+  MenubarRadioGroup,
+  MenubarRadioItem,
   MenubarSeparator,
   MenubarShortcut,
   MenubarSub,
@@ -41,32 +43,45 @@ import {
   MenubarTrigger,
 } from "@/components/ui/menubar";
 import { Separator } from "@/components/ui/separator";
+import { useIsMac } from "@/hooks/use-platform";
 import { useResumeFileActions } from "@/hooks/use-resume-file-actions";
 import { useResumeHistory } from "@/hooks/use-resume-history";
 import { useResumeSave } from "@/hooks/use-resume-save";
 import { flushResumeBeforeNavigate } from "@/lib/client/resume-library";
-import { useSettingsDialog } from "@/store/api-key-dialog";
 import { useResumeStore } from "@/store/resume";
+import { useSettingsDialog } from "@/store/settings-dialog";
+import { useShareDialog } from "@/store/share-dialog";
+import { useWorkspaceStore } from "@/store/workspace";
 
 export const AppTopBar: React.FC = () => {
   const router = useRouter();
+  const isMac = useIsMac();
   const openSettings = useSettingsDialog((state) => state.openDialog);
-  const [settingsShortcut, setSettingsShortcut] = useState("Ctrl+,");
-  const [shareOpen, setShareOpen] = useState(false);
+  const openShare = useShareDialog((state) => state.openDialog);
   const { canUndo, canRedo, undo, redo, undoShortcut, redoShortcut } =
     useResumeHistory();
   const { save, saving, dirty, saveHint, saveShortcut } = useResumeSave();
 
-  useEffect(() => {
-    if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
-      setSettingsShortcut("⌘,");
-    }
-  }, []);
+  const isSplitMode = useResumeStore((state) => {
+    const activePage =
+      state.resume.pages.find((p) => p.id === state.activePageId) ??
+      state.resume.pages[0];
+    return (activePage?.layout.sidebarWidth ?? 0) > 0;
+  });
+  const setSidebarWidth = useResumeStore((state) => state.setSidebarWidth);
 
-  const { toggleJsonEditor, setShowLayoutInspector, setImageTrayOpen, resume } =
-    useResumeStore();
-  const { isJsonEditorEnabled, showLayoutInspector, imageTrayOpen } =
-    resume.settings;
+  const isJsonEditorEnabled = useWorkspaceStore(
+    (state) => state.isJsonEditorEnabled,
+  );
+  const showLayoutInspector = useWorkspaceStore(
+    (state) => state.showLayoutInspector,
+  );
+  const imageTrayOpen = useWorkspaceStore((state) => state.imageTrayOpen);
+  const toggleJsonEditor = useWorkspaceStore((state) => state.toggleJsonEditor);
+  const setShowLayoutInspector = useWorkspaceStore(
+    (state) => state.setShowLayoutInspector,
+  );
+  const setImageTrayOpen = useWorkspaceStore((state) => state.setImageTrayOpen);
 
   const {
     fileInputRef,
@@ -78,9 +93,10 @@ export const AppTopBar: React.FC = () => {
     exportJson,
   } = useResumeFileActions();
 
+  const settingsShortcut = isMac ? "⌘," : "Ctrl+,";
+
   return (
     <header className="no-print h-11 px-3 bg-white/95 backdrop-blur-md border-b border-slate-200 flex items-center justify-between z-30 select-none shadow-2xs">
-      {/* 隐藏的文件上传 input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -118,7 +134,7 @@ export const AppTopBar: React.FC = () => {
               <MenubarItem
                 onClick={() => openSettings()}
                 className="text-xs gap-2 cursor-pointer"
-                data-testid="api-key-menu"
+                data-testid="settings-menu"
               >
                 <Settings className="size-3.5 text-slate-500" />
                 <span>设置</span>
@@ -172,6 +188,17 @@ export const AppTopBar: React.FC = () => {
               <MenubarSeparator />
 
               <MenubarItem
+                onClick={() => openShare()}
+                className="text-xs gap-2 cursor-pointer"
+                data-testid="resume-share"
+              >
+                <Share2 className="size-3.5 text-slate-500" />
+                <span>分享</span>
+              </MenubarItem>
+
+              <MenubarSeparator />
+
+              <MenubarItem
                 onClick={triggerImport}
                 className="text-xs gap-2 cursor-pointer"
               >
@@ -180,15 +207,6 @@ export const AppTopBar: React.FC = () => {
               </MenubarItem>
 
               <MenubarSeparator />
-
-              <MenubarItem
-                onClick={() => setShareOpen(true)}
-                className="text-xs gap-2 cursor-pointer"
-                data-testid="resume-share"
-              >
-                <Share2 className="size-3.5 text-slate-500" />
-                <span>分享</span>
-              </MenubarItem>
 
               <MenubarSub>
                 <MenubarSubTrigger className="text-xs gap-2 cursor-pointer">
@@ -240,6 +258,44 @@ export const AppTopBar: React.FC = () => {
                 <span>重做</span>
                 <MenubarShortcut>{redoShortcut}</MenubarShortcut>
               </MenubarItem>
+
+              <MenubarSeparator />
+
+              <MenubarSub>
+                <MenubarSubTrigger className="text-xs gap-2 cursor-pointer">
+                  <Columns2 className="size-3.5 text-slate-500" />
+                  <span>分栏布局</span>
+                </MenubarSubTrigger>
+                <MenubarSubContent className="min-w-32 text-xs">
+                  <MenubarRadioGroup
+                    value={isSplitMode ? "double" : "single"}
+                    onValueChange={(next) => {
+                      const activePageId =
+                        useResumeStore.getState().activePageId;
+                      if (next === "single") {
+                        setSidebarWidth(0, activePageId);
+                      } else if (next === "double" && !isSplitMode) {
+                        setSidebarWidth(180, activePageId);
+                      }
+                    }}
+                  >
+                    <MenubarRadioItem
+                      value="single"
+                      className="text-xs gap-1.5 cursor-pointer"
+                    >
+                      <RectangleVertical className="size-3.5 text-slate-500" />
+                      <span>单栏</span>
+                    </MenubarRadioItem>
+                    <MenubarRadioItem
+                      value="double"
+                      className="text-xs gap-1.5 cursor-pointer"
+                    >
+                      <Columns2 className="size-3.5 text-slate-500" />
+                      <span>双栏</span>
+                    </MenubarRadioItem>
+                  </MenubarRadioGroup>
+                </MenubarSubContent>
+              </MenubarSub>
             </MenubarContent>
           </MenubarMenu>
 
@@ -253,7 +309,7 @@ export const AppTopBar: React.FC = () => {
             </MenubarTrigger>
             <MenubarContent className="min-w-48 text-xs">
               <MenubarCheckboxItem
-                checked={showLayoutInspector !== false}
+                checked={showLayoutInspector}
                 onCheckedChange={(checked) => setShowLayoutInspector(checked)}
                 className="text-xs cursor-pointer"
                 data-testid="show-layout-inspector"
@@ -272,7 +328,6 @@ export const AppTopBar: React.FC = () => {
               <MenubarSeparator />
               <MenubarSub>
                 <MenubarSubTrigger className="text-xs cursor-pointer">
-                  {/* 复选项内容从 pl-7 起排，子菜单触发器只有 px-1.5，补上差值后图标与上方复选项左缘对齐 */}
                   <Terminal className="ml-[1.375rem] size-3.5 self-center text-slate-500 mr-1" />
                   <span>开发者</span>
                 </MenubarSubTrigger>
@@ -327,8 +382,6 @@ export const AppTopBar: React.FC = () => {
           <SiGithub className="w-3.5 h-3.5" />
         </a>
       </div>
-
-      <ShareDialog open={shareOpen} onOpenChange={setShareOpen} />
     </header>
   );
 };

@@ -1,9 +1,9 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lt } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/shared/session-cookie";
 import { db, identities, sessions, users } from "@/db";
+import { SESSION_COOKIE_NAME } from "@/lib/shared/session-cookie";
 import type { PublicUser } from "@/types/auth";
 
 const SESSION_COOKIE = SESSION_COOKIE_NAME;
@@ -33,14 +33,49 @@ export function tokensMatch(left: string, right: string) {
 }
 
 export function readGithubConfig() {
-  const clientId = process.env.GITHUB_CLIENT_ID;
-  const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+  const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+  const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
   return { clientId, clientSecret };
 }
 
+export function readGoogleConfig() {
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return null;
+  return { clientId, clientSecret };
+}
+
+/** 仅本地开发环境且显式开启 DEV_TEST_LOGIN=true 时允许使用测试账号登录，生产构建恒为 false */
+export function isDevTestLoginEnabled() {
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.DEV_TEST_LOGIN === "true"
+  );
+}
+
+/** 优先使用显式配置的 APP_ORIGIN，防止反代环境下 Host / X-Forwarded-Host 投毒导致开放重定向 */
+export function resolveAppOrigin(request: NextRequest): string {
+  const configured = process.env.APP_ORIGIN?.trim();
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        return url.origin;
+      }
+    } catch {
+      // 忽略无效配置，回落到请求来源
+    }
+  }
+  return request.nextUrl.origin;
+}
+
 export function callbackUrl(origin: string) {
   return new URL("/api/auth/callback/github", origin).toString();
+}
+
+export function googleCallbackUrl(origin: string) {
+  return new URL("/api/auth/callback/google", origin).toString();
 }
 
 export function setOauthStateCookie(response: NextResponse, state: string) {
@@ -91,18 +126,21 @@ function toPublicUser(user: {
   };
 }
 
-export async function upsertGithubUser(profile: {
-  providerUserId: string;
-  name: string;
-  avatarUrl: string | null;
-}) {
+export async function upsertOAuthUser(
+  provider: "github" | "google",
+  profile: {
+    providerUserId: string;
+    name: string;
+    avatarUrl: string | null;
+  },
+) {
   return db.transaction(async (tx) => {
     const [existing] = await tx
       .select({ userId: identities.userId })
       .from(identities)
       .where(
         and(
-          eq(identities.provider, "github"),
+          eq(identities.provider, provider),
           eq(identities.providerUserId, profile.providerUserId),
         ),
       )
@@ -126,16 +164,29 @@ export async function upsertGithubUser(profile: {
 
     await tx.insert(identities).values({
       userId: created.id,
-      provider: "github",
+      provider,
       providerUserId: profile.providerUserId,
     });
     return created.id;
   });
 }
 
+export async function upsertGithubUser(profile: {
+  providerUserId: string;
+  name: string;
+  avatarUrl: string | null;
+}) {
+  return upsertOAuthUser("github", profile);
+}
+
 export async function createSession(userId: string) {
   const token = randomToken();
-  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_MAX_AGE_SECONDS * 1000);
+  // 顺手清理该用户已过期的历史会话，避免 sessions 表无限膨胀
+  await db
+    .delete(sessions)
+    .where(and(eq(sessions.userId, userId), lt(sessions.expiresAt, now)));
   await db.insert(sessions).values({
     userId,
     tokenHash: hashToken(token),

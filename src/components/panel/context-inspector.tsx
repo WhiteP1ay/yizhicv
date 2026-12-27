@@ -15,16 +15,16 @@ import {
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import {
-  ColumnDividerFields,
-  LayoutSettings,
-} from "@/components/panel/context/layout-settings";
-import {
   DividerSelectionInspector,
   IconSelectionInspector,
   ImageSelectionInspector,
   SkillBarSelectionInspector,
   TextSelectionInspector,
-} from "@/components/panel/context/selection-inspectors";
+} from "@/components/panel/context/inspectors";
+import {
+  ColumnDividerFields,
+  LayoutSettings,
+} from "@/components/panel/context/layout-settings";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -32,6 +32,7 @@ import {
   useActiveEditorStore,
 } from "@/store/active-editor";
 import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 
 type SelectionKind =
   | "columnDivider"
@@ -82,8 +83,8 @@ const SELECTION_META: Record<
 };
 
 export const ContextInspector: React.FC = () => {
-  const showLayoutInspector = useResumeStore(
-    (state) => state.resume.settings.showLayoutInspector !== false,
+  const showLayoutInspector = useWorkspaceStore(
+    (state) => state.showLayoutInspector,
   );
   const isSplitMode = useResumeStore((state) => {
     const page =
@@ -91,9 +92,6 @@ export const ContextInspector: React.FC = () => {
       state.resume.pages[0];
     return (page?.layout.sidebarWidth ?? 0) > 0;
   });
-  const setActiveSectionId = useResumeStore(
-    (state) => state.setActiveSectionId,
-  );
 
   const editor = useActiveEditorStore((state) => state.editor);
   const focusedTarget = useActiveEditorStore((state) => state.focusedTarget);
@@ -130,8 +128,7 @@ export const ContextInspector: React.FC = () => {
   const isVisible = showLayoutInspector || hasSelection;
 
   const handleDismiss = () => {
-    setActiveSectionId(null);
-    setActiveEditor(null);
+    setActiveEditor(null, null);
     if (
       document.activeElement instanceof HTMLElement &&
       document.activeElement.tagName !== "BODY"
@@ -182,14 +179,13 @@ export const ContextInspector: React.FC = () => {
   const ActiveIcon = activeMeta?.icon ?? Sliders;
 
   return (
-    <div className="no-print sticky top-4 w-[236px] shrink-0 self-start">
+    <div className="no-print sticky top-4 w-[256px] shrink-0 self-start">
       {isVisible ? (
         <aside
           data-context-inspector="true"
           data-testid="context-inspector"
           className="flex max-h-[calc(100vh-5.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 text-xs text-slate-700 shadow-lg backdrop-blur-md select-none animate-in fade-in-0 duration-150"
         >
-          {/* 顶部栏：勾选「版面」时显示双 Tab；否则显示当前选中项标题 + 关闭 */}
           {showLayoutInspector ? (
             <div className="border-b border-slate-100 p-2.5">
               <SegmentedControl
@@ -226,8 +222,7 @@ export const ContextInspector: React.FC = () => {
             </div>
           )}
 
-          {/* 内容滚动区 */}
-          <div className="flex-1 overflow-y-auto p-3.5">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden p-3">
             {showLayoutInspector && tab === "layout" ? (
               <LayoutSettings />
             ) : (

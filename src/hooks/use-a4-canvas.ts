@@ -12,26 +12,34 @@ import { useCallback, useMemo } from "react";
 import { useResumeTitle } from "@/hooks/use-resume-title";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 import { MAX_RESUME_PAGES, type ResumePage } from "@/types/resume";
 
 export function useA4Canvas() {
-  const {
-    resume,
-    isPaddingHighlight,
-    setActivePageId,
-    setActiveSectionId,
-    setBlurMode,
-    setSidebarWidth,
-    addPage,
-    removePage,
-    addDefaultSection,
-    updatePages,
-  } = useResumeStore();
+  const pages = useResumeStore((state) => state.resume.pages);
+  const design = useResumeStore((state) => state.resume.design);
+  const isBlurMode = useResumeStore(
+    (state) => state.resume.settings.isBlurMode,
+  );
+  const setActivePageId = useResumeStore((state) => state.setActivePageId);
+  const setBlurMode = useResumeStore((state) => state.setBlurMode);
+  const addPage = useResumeStore((state) => state.addPage);
+  const removePage = useResumeStore((state) => state.removePage);
+  const addDefaultSection = useResumeStore((state) => state.addDefaultSection);
+  const updatePages = useResumeStore((state) => state.updatePages);
+
+  const previewScale = useWorkspaceStore((state) => state.previewScale);
+  const isPaddingHighlight = useWorkspaceStore(
+    (state) => state.isPaddingHighlight,
+  );
+  const printingRedacted = useWorkspaceStore((state) => state.printingRedacted);
+
+  const setActiveSectionId = useActiveEditorStore(
+    (state) => state.setActiveSectionId,
+  );
   const setFocusedTarget = useActiveEditorStore(
     (state) => state.setFocusedTarget,
   );
-  const { isBlurMode, previewScale } = resume.settings;
-  const { pages, design } = resume;
 
   const {
     title,
@@ -132,25 +140,6 @@ export function useA4Canvas() {
     [pages, updatePages],
   );
 
-  const setSingleColumn = useCallback(
-    (pageId: string) => {
-      setActivePageId(pageId);
-      setSidebarWidth(0, pageId);
-    },
-    [setActivePageId, setSidebarWidth],
-  );
-
-  const setDoubleColumn = useCallback(
-    (pageId: string) => {
-      setActivePageId(pageId);
-      const page = pages.find((p) => p.id === pageId);
-      if (page && page.layout.sidebarWidth <= 0) {
-        setSidebarWidth(180, pageId);
-      }
-    },
-    [pages, setActivePageId, setSidebarWidth],
-  );
-
   const handleAddSection = useCallback(
     (slot: "main" | "sidebar", pageId: string) => {
       return addDefaultSection(slot, pageId);
@@ -158,7 +147,6 @@ export function useA4Canvas() {
     [addDefaultSection],
   );
 
-  // 每张 A4 物理画布的共用基础样式（锁定严格 794px × 1123px，不被内容撑高）
   const paperStyle = useMemo<React.CSSProperties>(
     () =>
       ({
@@ -193,25 +181,22 @@ export function useA4Canvas() {
   }, [design.fontFamily]);
 
   return {
-    resume,
     pages,
     canAddPage: pages.length < MAX_RESUME_PAGES,
     design,
     isBlurMode,
     setBlurMode,
     isPaddingHighlight,
+    printingRedacted,
     previewScale,
     sensors,
     handleDragEnd,
     handleFocusColumnDivider,
-    setSingleColumn,
-    setDoubleColumn,
     handleAddSection,
     addPage,
     removePage,
     paperStyle,
     paperFontClass,
-    // 标题编辑状态与动作
     title,
     titleInput,
     isEditingTitle,

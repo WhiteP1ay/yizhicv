@@ -8,16 +8,13 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { parseResumeDocument } from "@/lib/shared/resume-document";
 import { useResumeStore } from "@/store/resume";
-import {
-  defaultLayout,
-  defaultResume,
-  type YizhiResume,
-  yizhiResumeSchema,
-} from "@/types/resume";
+import { defaultLayout, defaultResume, type YizhiResume } from "@/types/resume";
 
 export const JsonEditorPanel: React.FC = () => {
-  const { resume, importResume } = useResumeStore();
+  const resume = useResumeStore((state) => state.resume);
+  const importResume = useResumeStore((state) => state.importResume);
 
   const [code, setCode] = useState(() => JSON.stringify(resume, null, 2));
   const [lastSyncedJson, setLastSyncedJson] = useState(() =>
@@ -64,7 +61,8 @@ export const JsonEditorPanel: React.FC = () => {
         return;
       }
 
-      const parsed = yizhiResumeSchema.safeParse({
+      // 统一走 parseResumeDocument 执行 schema 校验 + HTML/CSS 净化，杜绝 JSON 路径绕过安全清洗
+      const fullResume = parseResumeDocument({
         version: "2.0.0",
         ...raw,
         metadata: {
@@ -90,12 +88,10 @@ export const JsonEditorPanel: React.FC = () => {
           : raw.pages,
       });
 
-      if (!parsed.success) {
+      if (!fullResume) {
         setError("JSON 结构不符合一纸简历规范，请检查字段类型");
         return;
       }
-
-      const fullResume = parsed.data;
 
       // 同步提交到 Zustand 状态机
       importResume(fullResume);

@@ -3,6 +3,7 @@
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/types/resume";
 
 interface UseSidebarResizeOptions {
@@ -14,6 +15,11 @@ interface UseSidebarResizeOptions {
   onClick?: () => void;
 }
 
+/**
+ * 分栏中线拖拽 Hook：
+ * - 拖拽期间仅更新本地 liveWidth，60fps 流畅渲染；
+ * - 松手时一次性提交到 useResumeStore，避免每像素刷爆撤销历史与持久化。
+ */
 export function useSidebarResize(options: UseSidebarResizeOptions) {
   const {
     pageId,
@@ -24,47 +30,35 @@ export function useSidebarResize(options: UseSidebarResizeOptions) {
     onClick,
   } = options;
 
-  const { resume, setSidebarWidth } = useResumeStore();
-  const { previewScale } = resume.settings;
-  const pageSidebarWidth =
-    resume.pages.find((p) => p.id === pageId)?.layout.sidebarWidth ?? 0;
-  const [isResizing, setIsResizing] = useState(false);
+  const setSidebarWidth = useResumeStore((state) => state.setSidebarWidth);
+  const pageSidebarWidth = useResumeStore(
+    (state) =>
+      state.resume.pages.find((p) => p.id === pageId)?.layout.sidebarWidth ?? 0,
+  );
+  const previewScale = useWorkspaceStore((state) => state.previewScale);
 
-  const activeMoveHandlerRef = useRef<((e: PointerEvent) => void) | null>(null);
-  const activeUpHandlerRef = useRef<(() => void) | null>(null);
+  const [liveWidth, setLiveWidth] = useState<number | null>(null);
+  const isResizing = liveWidth !== null;
+  const cleanupRef = useRef<(() => void) | null>(null);
 
-  // 清理全局事件与鼠标手势样式
-  const cleanupListeners = useCallback(() => {
-    if (activeMoveHandlerRef.current) {
-      document.removeEventListener("pointermove", activeMoveHandlerRef.current);
-      activeMoveHandlerRef.current = null;
-    }
-    if (activeUpHandlerRef.current) {
-      document.removeEventListener("pointerup", activeUpHandlerRef.current);
-      activeUpHandlerRef.current = null;
-    }
-    document.body.style.cursor = "";
-    document.body.style.userSelect = "";
-    setIsResizing(false);
-  }, []);
-
-  // 卸载保底清理，防止拖拽过程中意外 unmount 导致事件残留
   useEffect(() => {
-    return cleanupListeners;
-  }, [cleanupListeners]);
+    return () => {
+      cleanupRef.current?.();
+    };
+  }, []);
 
   const handlePointerDownResize = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
-      // 仅响应鼠标左键或首触点
       if (e.button !== 0) return;
 
       const startX = e.clientX;
       const startWidth =
         pageSidebarWidth > 0 ? pageSidebarWidth : defaultExpandWidth;
       let moved = false;
+      let latestWidth = startWidth;
 
-      setIsResizing(true);
+      setLiveWidth(startWidth);
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
 
@@ -74,33 +68,35 @@ export function useSidebarResize(options: UseSidebarResizeOptions) {
         }
         if (!moved) return;
 
-        const deltaX = (moveEvent.clientX - startX) / previewScale;
+        const deltaX = (moveEvent.clientX - startX) / (previewScale || 1);
         const nextWidth = startWidth + deltaX;
-
-        // 磁吸阈值：拉到阈值以内自动吸附为 0（纯单栏）
-        if (nextWidth < snapThreshold) {
-          setSidebarWidth(0, pageId);
-        } else {
-          const clamped = Math.min(
-            maxWidth,
-            Math.max(minWidth, Math.round(nextWidth)),
-          );
-          setSidebarWidth(clamped, pageId);
-        }
+        latestWidth =
+          nextWidth < snapThreshold
+            ? 0
+            : Math.min(maxWidth, Math.max(minWidth, Math.round(nextWidth)));
+        setLiveWidth(latestWidth);
       };
 
-      const onPointerUp = () => {
-        cleanupListeners();
+      const finish = () => {
+        document.removeEventListener("pointermove", onPointerMove);
+        document.removeEventListener("pointerup", finish);
+        document.removeEventListener("pointercancel", finish);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        cleanupRef.current = null;
+        setLiveWidth(null);
+
         if (!moved) {
           onClick?.();
+        } else if (latestWidth !== pageSidebarWidth) {
+          setSidebarWidth(latestWidth, pageId);
         }
       };
 
-      activeMoveHandlerRef.current = onPointerMove;
-      activeUpHandlerRef.current = onPointerUp;
-
+      cleanupRef.current = finish;
       document.addEventListener("pointermove", onPointerMove);
-      document.addEventListener("pointerup", onPointerUp);
+      document.addEventListener("pointerup", finish);
+      document.addEventListener("pointercancel", finish);
     },
     [
       pageId,
@@ -111,13 +107,13 @@ export function useSidebarResize(options: UseSidebarResizeOptions) {
       maxWidth,
       minWidth,
       setSidebarWidth,
-      cleanupListeners,
       onClick,
     ],
   );
 
   return {
     isResizing,
+    liveWidth,
     handlePointerDownResize,
   };
 }

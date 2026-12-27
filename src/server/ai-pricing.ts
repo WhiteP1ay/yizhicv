@@ -80,9 +80,17 @@ export function usageCostPico(usage: TokenUsage, prices: TokenPrices): bigint {
   return hit * prices.hit + miss * prices.miss + completion * prices.output;
 }
 
-/** 真实用量回来之前，用偏保守的输入长度先算出 max_tokens。 */
-export function estimatePromptTokens(messages: { content: string }[]): number {
+/** 真实用量回来之前，用偏保守的输入长度（含附件、联网与读链附加开销）先算出预扣与 max_tokens。 */
+export function estimatePromptTokens(
+  messages: { content: string; fileBytes?: number[] }[],
+  options?: {
+    webSearch?: boolean;
+    readUrl?: boolean;
+    thinking?: boolean;
+  },
+): number {
   let tokens = 16;
+  let hasUrl = false;
   for (const message of messages) {
     tokens += 8;
     let ascii = 0;
@@ -92,7 +100,23 @@ export function estimatePromptTokens(messages: { content: string }[]): number {
       else ascii += 1;
     }
     tokens += Math.ceil(ascii / 4);
+    if (!hasUrl && /https?:\/\/\S+/i.test(message.content)) {
+      hasUrl = true;
+    }
+    if (message.fileBytes?.length) {
+      for (const byteSize of message.fileBytes) {
+        // 附件经文档/图片解析后至少产生千级输入 token，按体积保守折算并封顶
+        const estimated = Math.min(
+          16_000,
+          Math.max(1_500, Math.ceil(byteSize / 256)),
+        );
+        tokens += estimated;
+      }
+    }
   }
+  if (options?.webSearch) tokens += 3_000;
+  if (options?.readUrl && hasUrl) tokens += 3_000;
+  if (options?.thinking) tokens += 512;
   return Math.ceil(tokens * 1.2);
 }
 

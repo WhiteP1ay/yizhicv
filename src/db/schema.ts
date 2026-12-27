@@ -13,7 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const identityProviders = ["github", "phone"] as const;
+export const identityProviders = ["github", "google", "phone"] as const;
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -42,7 +42,7 @@ export const identities = pgTable(
     index().on(table.userId),
     check(
       "identities_provider_check",
-      sql`${table.provider} in ('github', 'phone')`,
+      sql`${table.provider} in ('github', 'google', 'phone')`,
     ),
   ],
 );
@@ -62,25 +62,6 @@ export const sessions = pgTable(
   },
   (table) => [index().on(table.userId), index().on(table.expiresAt)],
 );
-
-export const captchas = pgTable(
-  "captchas",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    codeHash: text("code_hash").notNull(),
-    attempts: integer("attempts").notNull().default(0),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [index().on(table.expiresAt)],
-);
-
-export const phoneCodeCooldowns = pgTable("phone_code_cooldowns", {
-  phone: text("phone").primaryKey(),
-  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
-});
 
 export const userImageStatuses = ["pending", "ready"] as const;
 
@@ -111,46 +92,10 @@ export const userImages = pgTable(
 
 export const aiLedgerKinds = ["grant", "debit", "topup"] as const;
 
-export const aiByokProviders = [
-  "openai",
-  "anthropic",
-  "google",
-  "deepseek",
-  "groq",
-  "bailian",
-  "siliconflow",
-  "openrouter",
-] as const;
-
-/**
- * 每个账号一份 BYOK 配置。key_ciphertext 是 AES-256-GCM 密文，
- * 明文 key 不落库、接口也不回传。
- */
-export const aiByok = pgTable(
-  "ai_byok",
-  {
-    userId: uuid("user_id")
-      .primaryKey()
-      .references(() => users.id, { onDelete: "cascade" }),
-    provider: text("provider", { enum: aiByokProviders }).notNull(),
-    model: text("model"),
-    keyCiphertext: text("key_ciphertext").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    check(
-      "ai_byok_provider_check",
-      sql`${table.provider} in ('openai', 'anthropic', 'google', 'deepseek', 'groq', 'bailian', 'siliconflow', 'openrouter')`,
-    ),
-  ],
-);
-
 /**
  * 账户可用余额，单位是 pico-CNY（1 元 = 1e12）。
  * 这是扣掉未结算预扣之后还能再花的数。欢迎额度不是布尔开关，
- * 而是账本里每个账号唯一的一条 grant。
+ * 而是账本里每个账号唯一的一条 grant；付费充值写入 kind = topup。
  */
 export const aiAccounts = pgTable(
   "ai_accounts",
@@ -172,7 +117,7 @@ export const aiAccounts = pgTable(
 
 /**
  * 余额流水。kind = grant 是一次性开通额度，debit 是直接使用扣费，
- * topup 留给以后的付费充值。同一账号的 idempotency_key 唯一。
+ * topup 用于付费充值。同一账号的 idempotency_key 唯一。
  */
 export const aiLedger = pgTable(
   "ai_ledger",
@@ -198,7 +143,7 @@ export const aiLedger = pgTable(
   ],
 );
 
-/** 进行中的直接使用预扣。崩溃超过两分钟后由下一笔请求退回可用余额。 */
+/** 进行中的直接使用预扣。崩溃超过五分钟后由下一笔请求退回可用余额。 */
 export const aiHolds = pgTable(
   "ai_holds",
   {
@@ -217,6 +162,81 @@ export const aiHolds = pgTable(
   ],
 );
 
+/**
+ * 登录用户上传到平台 DeepSeek 文件空间的归属记录：
+ * 1. 聊天引用 file_id 前强制校验归属，阻断跨用户 IDOR；
+ * 2. 统计滚动 24 小时上传次数与体积配额，防止零余额刷量。
+ */
+export const aiFiles = pgTable(
+  "ai_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerFileId: text("provider_file_id").notNull().unique(),
+    filename: text("filename").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index().on(table.userId, table.createdAt)],
+);
+
+/** 登录用户的 AI 对话（须会话有效）。 */
+export const aiThreads = pgTable(
+  "ai_threads",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    messages: jsonb("messages").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index().on(table.userId, table.updatedAt)],
+);
+
+/** 登录用户的简历文档（须会话有效）。preview 缓存首页净化后的缩略图，避免列表页拉取百 MB 全量 document。 */
+export const resumes = pgTable(
+  "resumes",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    document: jsonb("document").notNull(),
+    preview: jsonb("preview"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index().on(table.userId, table.updatedAt)],
+);
+
+/** 公开分享的简历快照（脱敏版在落库前即已完成真实替换，不保存原始敏感文本与头像地址）。 */
+export const resumeShares = pgTable(
+  "resume_shares",
+  {
+    id: text("id").primaryKey(),
+    resumeId: uuid("resume_id")
+      .notNull()
+      .references(() => resumes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    redacted: boolean("redacted").notNull().default(false),
+    snapshot: jsonb("snapshot").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index().on(table.resumeId), index().on(table.userId)],
+);
+
 export const usersRelations = relations(users, ({ many, one }) => ({
   identities: many(identities),
   sessions: many(sessions),
@@ -224,12 +244,9 @@ export const usersRelations = relations(users, ({ many, one }) => ({
     fields: [users.id],
     references: [aiAccounts.userId],
   }),
-  aiByok: one(aiByok, {
-    fields: [users.id],
-    references: [aiByok.userId],
-  }),
   aiLedger: many(aiLedger),
   aiHolds: many(aiHolds),
+  aiFiles: many(aiFiles),
 }));
 
 export const identitiesRelations = relations(identities, ({ one }) => ({
@@ -266,27 +283,12 @@ export const aiLedgerRelations = relations(aiLedger, ({ one }) => ({
   }),
 }));
 
-export const aiByokRelations = relations(aiByok, ({ one }) => ({
+export const aiFilesRelations = relations(aiFiles, ({ one }) => ({
   user: one(users, {
-    fields: [aiByok.userId],
+    fields: [aiFiles.userId],
     references: [users.id],
   }),
 }));
-
-/** 登录用户的 AI 对话（须会话有效）。 */
-export const aiThreads = pgTable(
-  "ai_threads",
-  {
-    id: uuid("id").primaryKey(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    messages: jsonb("messages").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
-  },
-  (table) => [index().on(table.userId, table.updatedAt)],
-);
 
 export const aiThreadsRelations = relations(aiThreads, ({ one }) => ({
   user: one(users, {
@@ -295,22 +297,6 @@ export const aiThreadsRelations = relations(aiThreads, ({ one }) => ({
   }),
 }));
 
-/** 登录用户的简历文档（须会话有效）。 */
-export const resumes = pgTable(
-  "resumes",
-  {
-    id: uuid("id").primaryKey(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    document: jsonb("document").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
-  },
-  (table) => [index().on(table.userId, table.updatedAt)],
-);
-
 export const resumesRelations = relations(resumes, ({ one, many }) => ({
   user: one(users, {
     fields: [resumes.userId],
@@ -318,27 +304,6 @@ export const resumesRelations = relations(resumes, ({ one, many }) => ({
   }),
   shares: many(resumeShares),
 }));
-
-/** 公开分享的简历快照（脱敏版在落库前即已完成真实替换，不保存原始敏感文本与头像地址）。 */
-export const resumeShares = pgTable(
-  "resume_shares",
-  {
-    id: text("id").primaryKey(),
-    resumeId: uuid("resume_id")
-      .notNull()
-      .references(() => resumes.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    redacted: boolean("redacted").notNull().default(false),
-    snapshot: jsonb("snapshot").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [index().on(table.resumeId), index().on(table.userId)],
-);
 
 export const resumeSharesRelations = relations(resumeShares, ({ one }) => ({
   resume: one(resumes, {
@@ -366,3 +331,4 @@ export type User = typeof users.$inferSelect;
 export type Identity = typeof identities.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type UserImage = typeof userImages.$inferSelect;
+export type AiFile = typeof aiFiles.$inferSelect;

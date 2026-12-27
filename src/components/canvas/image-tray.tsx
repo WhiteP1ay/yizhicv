@@ -5,7 +5,7 @@ import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { IMAGE_TRAY_DRAG_TYPE } from "@/lib/client/image-tray-drag";
 import { useImageTray } from "@/store/image-tray";
-import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 
 const TRAY_WIDTH = 216;
 
@@ -19,11 +19,11 @@ function clampPosition(x: number, y: number) {
 }
 
 export const ImageTray: React.FC = () => {
-  const open = useResumeStore((state) => state.resume.settings.imageTrayOpen);
-  const savedX = useResumeStore((state) => state.resume.settings.imageTrayX);
-  const savedY = useResumeStore((state) => state.resume.settings.imageTrayY);
-  const setOpen = useResumeStore((state) => state.setImageTrayOpen);
-  const setPosition = useResumeStore((state) => state.setImageTrayPosition);
+  const open = useWorkspaceStore((state) => state.imageTrayOpen);
+  const savedX = useWorkspaceStore((state) => state.imageTrayX);
+  const savedY = useWorkspaceStore((state) => state.imageTrayY);
+  const setOpen = useWorkspaceStore((state) => state.setImageTrayOpen);
+  const setPosition = useWorkspaceStore((state) => state.setImageTrayPosition);
   const items = useImageTray((state) => state.items);
   const [pos, setPos] = useState({ x: savedX, y: savedY });
   const dragging = useRef(false);
@@ -65,9 +65,11 @@ export const ImageTray: React.FC = () => {
             setPosition(nextPos.x, nextPos.y);
             handle.removeEventListener("pointermove", move);
             handle.removeEventListener("pointerup", up);
+            handle.removeEventListener("pointercancel", up);
           };
           handle.addEventListener("pointermove", move);
           handle.addEventListener("pointerup", up);
+          handle.addEventListener("pointercancel", up);
         }}
       >
         <button

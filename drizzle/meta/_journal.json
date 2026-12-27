@@ -92,6 +92,20 @@
       "when": 1798285175079,
       "tag": "0012_resume_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798341660756,
+      "tag": "0013_security_and_preview",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798343015811,
+      "tag": "0014_google_auth",
+      "breakpoints": true
     }
   ]
 }

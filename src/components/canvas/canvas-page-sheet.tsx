@@ -26,10 +26,10 @@ interface CanvasPageSheetProps {
   headingStyle: HeadingStyle;
   isBlurMode: boolean;
   onSetBlurMode?: (blur: boolean) => void;
+  onShare?: () => void;
   isPaddingHighlight: boolean;
   paperStyle: React.CSSProperties;
   paperFontClass: string;
-  // 首页标题编辑 props
   title?: string;
   titleInput?: string;
   isEditingTitle?: boolean;
@@ -37,8 +37,6 @@ interface CanvasPageSheetProps {
   onStartEditingTitle?: () => void;
   onTitleSubmit?: () => void;
   onTitleKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
-  onSetSingleColumn: (pageId: string) => void;
-  onSetDoubleColumn: (pageId: string) => void;
   onAddSection: (slot: "main" | "sidebar", pageId: string) => void;
   onFocusColumnDivider: (pageId: string) => void;
   onAddSecondPage: (movedSectionIds?: string[]) => void;
@@ -55,6 +53,7 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
   headingStyle,
   isBlurMode,
   onSetBlurMode,
+  onShare,
   isPaddingHighlight,
   paperStyle,
   paperFontClass,
@@ -65,8 +64,6 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
   onStartEditingTitle,
   onTitleSubmit,
   onTitleKeyDown,
-  onSetSingleColumn,
-  onSetDoubleColumn,
   onAddSection,
   onFocusColumnDivider,
   onAddSecondPage,
@@ -84,12 +81,13 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
   const promptDismissedRef = useRef(false);
 
   const { layout, sections } = page;
-  const isSplitMode = layout.sidebarWidth > 0;
-
-  const { isResizing, handlePointerDownResize } = useSidebarResize({
+  const { isResizing, liveWidth, handlePointerDownResize } = useSidebarResize({
     pageId: page.id,
     onClick: () => onFocusColumnDivider(page.id),
   });
+
+  const effectiveSidebarWidth = liveWidth ?? layout.sidebarWidth;
+  const isSplitMode = effectiveSidebarWidth > 0;
 
   const measureOverflow = useCallback(() => {
     const sheet = sheetRef.current;
@@ -114,7 +112,6 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
       if (rect.bottom > maxBottom) {
         maxBottom = rect.bottom;
       }
-      // 整个模块起点都已经落到 A4 底边距之外时，加第二页时自动帮用户顺延到第二页
       if (rect.top >= contentBottomLimit - 2) {
         const secId = el.dataset.sectionId;
         if (secId) completelyClippedIds.push(secId);
@@ -127,40 +124,35 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
     setOverflowPx(nextOverflow);
   }, [previewScale]);
 
+  // 仅用单帧 rAF 合并的 ResizeObserver 替代全子树 MutationObserver，彻底避免同步回流抖动
   useEffect(() => {
     const content = contentRef.current;
     if (!content) return;
 
-    const rafId = window.requestAnimationFrame(() => {
-      measureOverflow();
-      mountedRef.current = true;
-    });
+    let rafId: number | null = null;
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        measureOverflow();
+        mountedRef.current = true;
+      });
+    };
+
+    scheduleMeasure();
 
     const resizeObserver =
       typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => measureOverflow())
+        ? new ResizeObserver(scheduleMeasure)
         : null;
     resizeObserver?.observe(content);
 
-    const mutationObserver =
-      typeof MutationObserver !== "undefined"
-        ? new MutationObserver(() => measureOverflow())
-        : null;
-    mutationObserver?.observe(content, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributes: true,
-    });
-
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
-      mutationObserver?.disconnect();
     };
   }, [measureOverflow]);
 
-  // 版面参数或模块列表变化时同步复测
   useEffect(() => {
     void sections;
     void pagePadding;
@@ -169,7 +161,6 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
     return () => window.cancelAnimationFrame(rafId);
   }, [sections, pagePadding, paperStyle, measureOverflow]);
 
-  // 当编辑过程中内容从「未溢出」变为「超出 A4 高度」且尚未加第二页时，弹出确认加纸提示
   useEffect(() => {
     const isOverflowing = overflowPx > 0;
     const prevOverflowing = wasOverflowingRef.current;
@@ -250,13 +241,10 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
         pageLabel={totalPages > 1 ? `第 ${pageIndex + 1} 页` : undefined}
         isBlurMode={pageIndex === 0 ? isBlurMode : undefined}
         onSetBlurMode={pageIndex === 0 ? onSetBlurMode : undefined}
-        isSplitMode={isSplitMode}
-        onSetSingleColumn={() => onSetSingleColumn(page.id)}
-        onSetDoubleColumn={() => onSetDoubleColumn(page.id)}
+        onShare={pageIndex === 0 ? onShare : undefined}
         onDeletePage={totalPages > 1 ? handleRequestDeletePage : undefined}
       />
 
-      {/* 严格按标准 A4 缩放尺寸占位，纸张高度固定为 1123px */}
       <div
         className="cv-paper-scale-box relative"
         style={{
@@ -281,7 +269,7 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
           <div ref={contentRef} className="flex min-h-full shrink-0 flex-col">
             {isSplitMode ? (
               <CanvasSplitLayout
-                sidebarWidth={layout.sidebarWidth}
+                sidebarWidth={effectiveSidebarWidth}
                 dividerWidth={layout.dividerWidth}
                 dividerColor={layout.dividerColor}
                 dividerStyle={layout.dividerStyle}
@@ -300,33 +288,35 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
             )}
           </div>
         </div>
-
-        {/* 纸张溢出底边轻提示条（位于缩放容器外层，保证文字清晰且不随纸张被裁切） */}
-        {overflowPx > 0 ? (
-          <div className="no-print absolute inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-amber-300/90 bg-amber-50/95 px-3 py-1.5 text-[11px] text-amber-900 backdrop-blur-xs">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
-              <span className="truncate">
-                {canAddPage
-                  ? `内容已超出 A4 纸张（约 ${overflowPx}px），超出部分将不会打印`
-                  : totalPages > 1 && pageIndex === 0
-                    ? `第 1 页内容已超出（约 ${overflowPx}px），可拖下方模块到第 2 页`
-                    : `内容已超出 A4 纸张（约 ${overflowPx}px），建议精简或调小字号/行距`}
-              </span>
-            </div>
-            {canAddPage ? (
-              <button
-                type="button"
-                onClick={() => onAddSecondPage(overflowHiddenIdsRef.current)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <FilePlus2 className="size-3" />
-                <span>添加第二页</span>
-              </button>
-            ) : null}
-          </div>
-        ) : null}
       </div>
+
+      {overflowPx > 0 ? (
+        <div
+          style={{ width: `${A4_WIDTH_PX * previewScale}px` }}
+          className="no-print mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-300/90 bg-amber-50/95 px-3 py-1.5 text-[11px] text-amber-900 shadow-2xs backdrop-blur-xs"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+            <span className="truncate">
+              {canAddPage
+                ? `内容已超出 A4 纸张（约 ${overflowPx}px），超出部分将不会打印`
+                : totalPages > 1 && pageIndex === 0
+                  ? `第 1 页内容已超出（约 ${overflowPx}px），可拖下方模块到第 2 页`
+                  : `内容已超出 A4 纸张（约 ${overflowPx}px），建议精简或调小字号/行距`}
+            </span>
+          </div>
+          {canAddPage ? (
+            <button
+              type="button"
+              onClick={() => onAddSecondPage(overflowHiddenIdsRef.current)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-slate-800 cursor-pointer"
+            >
+              <FilePlus2 className="size-3" />
+              <span>添加第二页</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 };

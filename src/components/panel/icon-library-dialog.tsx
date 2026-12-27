@@ -2,7 +2,7 @@
 
 import { Search, X } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ResumeIconVariant } from "@/components/editor/extensions/resume-icon";
 import {
   Dialog,
@@ -17,6 +17,8 @@ import type { SvgElementSpec } from "@/lib/shared/resume-icons";
 interface IconItem {
   name: string;
   elements: SvgElementSpec[];
+  categories: string[];
+  keywords: string;
 }
 
 interface IconCategory {
@@ -24,12 +26,46 @@ interface IconCategory {
   label: string;
 }
 
-interface IconApiResponse {
-  items: IconItem[];
-  total: number;
-  catalogTotal: number;
-  hasMore: boolean;
+interface RawCatalogPayload {
   categories: IconCategory[];
+  items: Array<{
+    n: string;
+    e: SvgElementSpec[];
+    c: string[];
+    k?: string;
+  }>;
+}
+
+interface LoadedCatalog {
+  categories: IconCategory[];
+  items: IconItem[];
+}
+
+let cachedCatalog: LoadedCatalog | null = null;
+let catalogPromise: Promise<LoadedCatalog> | null = null;
+
+function loadStaticIconCatalog(): Promise<LoadedCatalog> {
+  if (cachedCatalog) return Promise.resolve(cachedCatalog);
+  if (catalogPromise) return catalogPromise;
+  catalogPromise = fetch("/icons-catalog.json")
+    .then(async (response) => {
+      if (!response.ok) throw new Error("图标库加载失败");
+      const raw = (await response.json()) as RawCatalogPayload;
+      const items: IconItem[] = (raw.items ?? []).map((item) => ({
+        name: item.n,
+        elements: item.e,
+        categories: item.c ?? [],
+        keywords:
+          `${item.n} ${item.n.replace(/-/g, " ")}${item.k ? ` ${item.k}` : ""}`.toLowerCase(),
+      }));
+      cachedCatalog = { categories: raw.categories ?? [], items };
+      return cachedCatalog;
+    })
+    .catch((err) => {
+      catalogPromise = null;
+      throw err;
+    });
+  return catalogPromise;
 }
 
 const PAGE_SIZE = 120;
@@ -43,7 +79,7 @@ export interface IconLibraryDialogProps {
   size: number;
   onVariantChange: (variant: ResumeIconVariant) => void;
   onSizeChange: (size: number) => void;
-  onSelect: (icon: IconItem) => void;
+  onSelect: (icon: { name: string; elements: SvgElementSpec[] }) => void;
 }
 
 export const IconLibraryDialog: React.FC<IconLibraryDialogProps> = ({
@@ -59,103 +95,76 @@ export const IconLibraryDialog: React.FC<IconLibraryDialogProps> = ({
   const [category, setCategory] = useState("featured");
   const [queryInput, setQueryInput] = useState("");
   const [query, setQuery] = useState("");
-  const [categories, setCategories] = useState<IconCategory[]>([]);
-  const [items, setItems] = useState<IconItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [catalogTotal, setCatalogTotal] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
+  const [catalog, setCatalog] = useState<LoadedCatalog | null>(cachedCatalog);
   const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const requestSeqRef = useRef(0);
 
-  // 搜索输入防抖
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setQuery(queryInput.trim());
-    }, 180);
+      setQuery(queryInput.trim().toLowerCase());
+      setVisibleCount(PAGE_SIZE);
+    }, 120);
     return () => window.clearTimeout(timer);
   }, [queryInput]);
 
-  const fetchIcons = useCallback(
-    async (opts: {
-      cat: string;
-      q: string;
-      offset: number;
-      append: boolean;
-    }) => {
-      const seq = ++requestSeqRef.current;
-      if (opts.append) setLoadingMore(true);
-      else setLoading(true);
+  useEffect(() => {
+    if (!open || catalog) return;
+    let cancelled = false;
+    setLoading(true);
+    void loadStaticIconCatalog()
+      .then((loaded) => {
+        if (!cancelled) setCatalog(loaded);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, catalog]);
 
-      try {
-        const params = new URLSearchParams({
-          category: opts.cat,
-          offset: String(opts.offset),
-          limit: String(PAGE_SIZE),
-        });
-        if (opts.q) params.set("q", opts.q);
-
-        const response = await fetch(`/api/icons?${params.toString()}`);
-        if (!response.ok) return;
-        const data = (await response.json()) as IconApiResponse;
-        if (seq !== requestSeqRef.current) return;
-
-        if (data.categories?.length) setCategories(data.categories);
-        setTotal(data.total);
-        setCatalogTotal(data.catalogTotal);
-        setHasMore(data.hasMore);
-        setItems((current) =>
-          opts.append ? [...current, ...data.items] : data.items,
-        );
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-          setLoadingMore(false);
-        }
+  const filtered = useMemo(() => {
+    if (!catalog) return [];
+    const effectiveCategory =
+      query && category === "featured" ? "all" : category;
+    return catalog.items.filter((item) => {
+      if (
+        effectiveCategory !== "all" &&
+        !item.categories.includes(effectiveCategory)
+      ) {
+        return false;
       }
-    },
-    [],
+      if (!query) return true;
+      return item.keywords.includes(query);
+    });
+  }, [catalog, category, query]);
+
+  const visibleItems = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount],
   );
+  const hasMore = visibleItems.length < filtered.length;
 
-  // 弹窗打开或分类/搜索词变化时拉取首页
   useEffect(() => {
-    if (!open) return;
-    void fetchIcons({ cat: category, q: query, offset: 0, append: false });
-  }, [open, category, query, fetchIcons]);
-
-  // 触底懒加载下一页，全量 2000+ 丝滑浏览
-  useEffect(() => {
-    if (!open || !hasMore || loading || loadingMore) return;
+    if (!open || !hasMore) return;
     const node = sentinelRef.current;
     if (!node) return;
-
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          void fetchIcons({
-            cat: category,
-            q: query,
-            offset: items.length,
-            append: true,
-          });
+          setVisibleCount((count) => count + PAGE_SIZE);
         }
       },
       { rootMargin: "120px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [
-    open,
-    hasMore,
-    loading,
-    loadingMore,
-    category,
-    query,
-    items.length,
-    fetchIcons,
-  ]);
+  }, [open, hasMore]);
+
+  const categories = catalog?.categories ?? [];
+  const catalogTotal = catalog?.items.length ?? 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -206,7 +215,10 @@ export const IconLibraryDialog: React.FC<IconLibraryDialogProps> = ({
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() => setCategory(cat.id)}
+                  onClick={() => {
+                    setCategory(cat.id);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
                   className={`h-7 shrink-0 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer ${
                     active
                       ? "bg-slate-900 text-white"
@@ -218,25 +230,25 @@ export const IconLibraryDialog: React.FC<IconLibraryDialogProps> = ({
               );
             })}
             <span className="ml-auto shrink-0 pl-2 font-mono text-[10px] text-slate-400">
-              {total} 个
+              {filtered.length} 个
             </span>
           </div>
         ) : null}
 
         {/* 图标全量滚动网格 */}
         <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200/80 bg-slate-50/40 p-2.5">
-          {loading && items.length === 0 ? (
+          {loading && !catalog ? (
             <div className="flex h-full items-center justify-center">
               <Loading />
             </div>
-          ) : items.length === 0 ? (
+          ) : visibleItems.length === 0 ? (
             <div className="flex h-full items-center justify-center text-xs text-slate-400">
               没有找到匹配的图标，换个关键词试试
             </div>
           ) : (
             <>
               <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-8 md:grid-cols-10">
-                {items.map((icon) => {
+                {visibleItems.map((icon) => {
                   const active = selectedName === icon.name;
                   return (
                     <button
@@ -245,7 +257,10 @@ export const IconLibraryDialog: React.FC<IconLibraryDialogProps> = ({
                       title={icon.name}
                       onPointerDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        onSelect(icon);
+                        onSelect({
+                          name: icon.name,
+                          elements: icon.elements,
+                        });
                         onOpenChange(false);
                       }}
                       className={`group flex aspect-square flex-col items-center justify-center rounded-lg border transition-all cursor-pointer ${
@@ -282,15 +297,13 @@ export const IconLibraryDialog: React.FC<IconLibraryDialogProps> = ({
                 ref={sentinelRef}
                 className="flex items-center justify-center py-4"
               >
-                {loadingMore ? (
-                  <Loading />
-                ) : hasMore ? (
+                {hasMore ? (
                   <span className="text-[11px] text-slate-400">
                     下滑加载更多…
                   </span>
                 ) : (
                   <span className="font-mono text-[10px] text-slate-300">
-                    已显示全部 {items.length} 个图标
+                    已显示全部 {visibleItems.length} 个图标
                   </span>
                 )}
               </div>

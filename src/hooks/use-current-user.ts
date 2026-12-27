@@ -7,6 +7,7 @@ import type { PublicUser } from "@/types/auth";
 type CurrentUserState = {
   status: "loading" | "ready";
   user: PublicUser | null;
+  devLoginEnabled: boolean;
   reload: () => Promise<void>;
 };
 
@@ -16,16 +17,22 @@ let inflight: Promise<void> | null = null;
 const useCurrentUserStore = create<CurrentUserState>((set) => ({
   status: "loading",
   user: null,
+  devLoginEnabled: false,
   reload: () => {
     if (inflight) return inflight;
     started = true;
     inflight = (async () => {
       try {
         const response = await fetch("/api/auth/me");
-        const data: { user: PublicUser | null } = await response.json();
-        set({ user: data.user, status: "ready" });
+        const data: { user: PublicUser | null; devLoginEnabled?: boolean } =
+          await response.json();
+        set({
+          user: data.user,
+          devLoginEnabled: Boolean(data.devLoginEnabled),
+          status: "ready",
+        });
       } catch {
-        set({ user: null, status: "ready" });
+        set({ user: null, devLoginEnabled: false, status: "ready" });
       } finally {
         inflight = null;
       }
@@ -37,6 +44,7 @@ const useCurrentUserStore = create<CurrentUserState>((set) => ({
 export function useCurrentUser() {
   const status = useCurrentUserStore((state) => state.status);
   const user = useCurrentUserStore((state) => state.user);
+  const devLoginEnabled = useCurrentUserStore((state) => state.devLoginEnabled);
   const reload = useCurrentUserStore((state) => state.reload);
 
   useEffect(() => {
@@ -45,5 +53,5 @@ export function useCurrentUser() {
     }
   }, [reload]);
 
-  return { status, user, reload };
+  return { status, user, devLoginEnabled, reload };
 }

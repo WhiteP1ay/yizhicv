@@ -5,6 +5,7 @@ import {
   AI_MAX_MESSAGE_CHARS,
   aiFileAttachmentSchema,
 } from "@/lib/shared/ai-threads";
+import { AiFileAccessError, verifyUserAiFiles } from "@/server/ai-files";
 import {
   beginDirectUse,
   releaseDirectUse,
@@ -22,6 +23,7 @@ import {
   readPlatformKey,
   streamDeepSeekChat,
 } from "@/server/deepseek";
+import { checkRateLimit } from "@/server/rate-limit";
 import { readJsonObject } from "@/server/request-json";
 
 const chatMessageSchema = z
@@ -93,6 +95,7 @@ function platformStreamResponse(options: {
   apiKey: string;
   messages: DeepSeekChatInput[];
   estimatedInputTokens: number;
+  hasExpensiveTools: boolean;
   maxTokens: number;
   prices: TokenPrices;
   thinking: boolean;
@@ -168,8 +171,12 @@ function platformStreamResponse(options: {
         if (!finished) {
           const totalEmittedChars =
             emittedText.length + emittedReasoning.length;
+          // 已输出内容，或附带文件/联网且客户端主动中断时，至少按估算输入扣费防白嫖
+          const shouldChargePartial =
+            totalEmittedChars > 0 ||
+            (options.abortSignal.aborted && options.hasExpensiveTools);
           try {
-            if (totalEmittedChars > 0) {
+            if (shouldChargePartial) {
               await settleDirectUse({
                 userId: options.userId,
                 requestId: options.requestId,
@@ -177,10 +184,10 @@ function platformStreamResponse(options: {
                   prompt_tokens: options.estimatedInputTokens,
                   prompt_cache_miss_tokens: options.estimatedInputTokens,
                   prompt_cache_hit_tokens: 0,
-                  completion_tokens: Math.max(
-                    1,
-                    Math.ceil(totalEmittedChars / 2),
-                  ),
+                  completion_tokens:
+                    totalEmittedChars > 0
+                      ? Math.max(1, Math.ceil(totalEmittedChars / 2))
+                      : 0,
                 },
                 prices: options.prices,
               });
@@ -223,6 +230,14 @@ function platformStreamResponse(options: {
 }
 
 export const POST = withApiAuth(async (request, user) => {
+  const rate = checkRateLimit(`ai-chat:${user.id}`, 20, 60_000);
+  if (!rate.ok) {
+    return NextResponse.json(
+      { message: `请求太频繁，请 ${rate.retryAfterSeconds} 秒后再试` },
+      { status: 429 },
+    );
+  }
+
   const parsed = chatRequestSchema.safeParse(await readJsonObject(request));
   if (!parsed.success) {
     return NextResponse.json({ message: "消息格式不正确" }, { status: 400 });
@@ -235,9 +250,33 @@ export const POST = withApiAuth(async (request, user) => {
     return NextResponse.json({ message: "模型服务未就绪" }, { status: 503 });
   }
 
+  // 校验所有引用的 file_id 均属于当前用户，杜绝共享 DeepSeek 文件空间下的跨用户 IDOR
+  const requestedFileIds: string[] = [];
+  for (const m of messages) {
+    if (m.files) {
+      for (const f of m.files) requestedFileIds.push(f.id);
+    }
+  }
+  let ownedFileBytes: Map<string, number>;
+  try {
+    ownedFileBytes = await verifyUserAiFiles(user.id, requestedFileIds);
+  } catch (error) {
+    if (error instanceof AiFileAccessError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: error.status },
+      );
+    }
+    return NextResponse.json({ message: "附件校验失败" }, { status: 503 });
+  }
+
   const requestId = crypto.randomUUID();
   const estimatedInputTokens = estimatePromptTokens(
-    messages.map((m) => ({ role: m.role, content: m.content })),
+    messages.map((m) => ({
+      content: m.content,
+      fileBytes: m.files?.map((f) => ownedFileBytes.get(f.id) ?? 0),
+    })),
+    { webSearch, readUrl, thinking },
   );
   const started = await beginDirectUse({
     userId: user.id,
@@ -247,7 +286,7 @@ export const POST = withApiAuth(async (request, user) => {
   if (!started.ok) {
     return NextResponse.json(
       {
-        message: "账号赠送额度已用完",
+        message: "账号可用额度不足",
         balancePicoCny: started.balancePicoCny.toString(),
       },
       { status: 402 },
@@ -269,6 +308,7 @@ export const POST = withApiAuth(async (request, user) => {
       apiKey,
       messages,
       estimatedInputTokens,
+      hasExpensiveTools: requestedFileIds.length > 0 || webSearch,
       maxTokens: started.maxTokens,
       prices: started.prices,
       thinking,

@@ -1,14 +1,11 @@
 import { NextResponse } from "next/server";
-import { AI_THREAD_LIMIT, type AiThread } from "@/lib/shared/ai-threads";
 import {
   AiThreadError,
-  importAiThreads,
   listAiThreads,
   parseStoredThread,
   saveAiThread,
 } from "@/server/ai-threads";
 import { withApiAuth } from "@/server/api-auth";
-import { readJsonObject } from "@/server/request-json";
 
 function failure(error: unknown) {
   if (error instanceof AiThreadError) {
@@ -42,31 +39,6 @@ export const PUT = withApiAuth(async (request, user) => {
       title: thread.title,
       updatedAt: thread.updatedAt,
     });
-  } catch (error) {
-    return failure(error);
-  }
-});
-
-export const POST = withApiAuth(async (request, user) => {
-  const body = await readJsonObject(request);
-  if (
-    !Array.isArray(body.threads) ||
-    body.threads.length > AI_THREAD_LIMIT
-  ) {
-    return NextResponse.json({ message: "对话格式不正确" }, { status: 400 });
-  }
-  const threads: AiThread[] = [];
-  for (const item of body.threads) {
-    const thread = parseStoredThread(item);
-    if (!thread) {
-      return NextResponse.json({ message: "对话格式不正确" }, { status: 400 });
-    }
-    threads.push(thread);
-  }
-  try {
-    await importAiThreads(user.id, threads);
-    const saved = await listAiThreads(user.id);
-    return NextResponse.json({ threads: saved });
   } catch (error) {
     return failure(error);
   }

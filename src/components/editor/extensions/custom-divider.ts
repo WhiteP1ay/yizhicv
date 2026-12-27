@@ -8,20 +8,6 @@ export interface CustomDividerOptions {
   nextNodeType: string;
 }
 
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    customDivider: {
-      /**
-       * 插入带自定义高度（粗细）与颜色的水平分割线
-       */
-      setCustomDivider: (attrs?: {
-        height?: number;
-        color?: string;
-      }) => ReturnType;
-    };
-  }
-}
-
 /**
  * 支持高度（粗细）与颜色自定义、可视化选中与二次编辑的简历水平分割线扩展
  */
@@ -77,40 +63,5 @@ export const CustomDivider = HorizontalRule.extend<CustomDividerOptions>({
         style: `border: none !important; border-top: ${height}px solid ${color} !important; margin: 0.6em 0 !important;`,
       }),
     ];
-  },
-
-  addCommands() {
-    return {
-      ...this.parent?.(),
-      setCustomDivider:
-        (attrs) =>
-        ({ chain, state, tr, dispatch }) => {
-          const height = attrs?.height ?? 1;
-          const color = attrs?.color ?? "#e2e8f0";
-
-          // 若当前选区正处于已有分割线上，直接热更新其属性
-          const selection = state.selection as {
-            node?: { type: { name: string }; attrs: Record<string, unknown> };
-            from: number;
-          };
-          if (selection.node && selection.node.type.name === this.name) {
-            if (dispatch) {
-              tr.setNodeMarkup(selection.from, undefined, {
-                ...selection.node.attrs,
-                height,
-                color,
-              });
-            }
-            return true;
-          }
-
-          return chain()
-            .insertContent({
-              type: this.name,
-              attrs: { height, color },
-            })
-            .run();
-        },
-    };
   },
 });

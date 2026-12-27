@@ -17,8 +17,9 @@ import {
   isImageUploadType,
   MAX_IMAGE_UPLOAD_BYTES,
 } from "@/lib/shared/image-upload";
+import { confirmDialog } from "@/store/confirm-dialog";
 import { useImageTray } from "@/store/image-tray";
-import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 
 type LibraryImage = {
   id: string;
@@ -44,7 +45,7 @@ export const ImageLibraryDialog: React.FC<{
   const addToTray = useImageTray((state) => state.add);
   const removeFromTray = useImageTray((state) => state.removeSrc);
   const renameInTray = useImageTray((state) => state.rename);
-  const setTrayOpen = useResumeStore((state) => state.setImageTrayOpen);
+  const setTrayOpen = useWorkspaceStore((state) => state.setImageTrayOpen);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadGeneration = useRef(0);
   const [query, setQuery] = useState("");
@@ -55,9 +56,6 @@ export const ImageLibraryDialog: React.FC<{
   const [preview, setPreview] = useState<LibraryImage | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<LibraryImage[] | null>(
-    null,
-  );
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async (keyword: string) => {
@@ -114,14 +112,19 @@ export const ImageLibraryDialog: React.FC<{
     );
   };
 
-  const askDelete = (items: LibraryImage[]) => {
-    if (items.length === 0) return;
-    setPendingDelete(items);
-  };
+  const askDelete = async (items: LibraryImage[]) => {
+    if (items.length === 0 || deleting) return;
+    const ok = await confirmDialog({
+      title: "从图片库删除",
+      description:
+        items.length > 1
+          ? `从图片库删除这 ${items.length} 张图片，存储里的文件也会清掉。`
+          : "从图片库删除这张图片，存储里的文件也会清掉。",
+      confirmLabel: "删除",
+      destructive: true,
+    });
+    if (!ok) return;
 
-  const deleteImages = async () => {
-    const items = pendingDelete;
-    if (!items || items.length === 0) return;
     setDeleting(true);
     try {
       const results = await Promise.all(
@@ -136,7 +139,6 @@ export const ImageLibraryDialog: React.FC<{
       }
       setSelected([]);
       setPreview(null);
-      setPendingDelete(null);
       await load(query);
     } finally {
       setDeleting(false);
@@ -263,226 +265,192 @@ export const ImageLibraryDialog: React.FC<{
   };
 
   return (
-    <>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) {
-            uploadGeneration.current += 1;
-            setSelected([]);
-            setPreview(null);
-          }
-          onOpenChange(next);
-        }}
-      >
-        <DialogContent className="flex h-[min(820px,88vh)] w-[min(1080px,calc(100%-2rem))] max-w-none flex-col gap-3 p-5 sm:max-w-none">
-          <DialogHeader className="sr-only">
-            <DialogTitle>{title ?? "图片库"}</DialogTitle>
-          </DialogHeader>
-          <div className="flex items-center gap-3">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void uploadFile(file);
-              }}
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Plus className="size-3.5" />
-              {uploading ? "正在上传" : "添加"}
-            </Button>
-            <div className="ml-auto flex min-w-0 items-center gap-2">
-              <div className="relative w-56">
-                <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="按名称搜索"
-                  className="w-full rounded-lg border border-slate-200 py-1.5 pr-3 pl-7 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={selectedImages.length === 0}
-                onClick={() => askDelete(selectedImages)}
-              >
-                <Trash2 className="size-3.5" />
-                删除
-              </Button>
-            </div>
-          </div>
-
-          {preview ? (
-            <div className="flex min-h-0 flex-1 flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
-                  onClick={() => setPreview(null)}
-                >
-                  返回图片库
-                </button>
-                {onSelect ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                      onSelect({
-                        src: preview.publicUrl,
-                        name: preview.name,
-                        stored: true,
-                      });
-                      setSelected([]);
-                      setPreview(null);
-                      onOpenChange(false);
-                    }}
-                  >
-                    使用此图片
-                  </Button>
-                ) : null}
-              </div>
-              {/* biome-ignore lint/performance/noImgElement: user-owned remote preview */}
-              <img
-                src={preview.publicUrl}
-                alt={preview.name}
-                className="min-h-0 flex-1 rounded-lg object-contain"
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          uploadGeneration.current += 1;
+          setSelected([]);
+          setPreview(null);
+        }
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="flex h-[min(820px,88vh)] w-[min(1080px,calc(100%-2rem))] max-w-none flex-col gap-3 p-5 sm:max-w-none">
+        <DialogHeader className="sr-only">
+          <DialogTitle>{title ?? "图片库"}</DialogTitle>
+        </DialogHeader>
+        <div className="flex items-center gap-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void uploadFile(file);
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Plus className="size-3.5" />
+            {uploading ? "正在上传" : "添加"}
+          </Button>
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            <div className="relative w-56">
+              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="按名称搜索"
+                className="w-full rounded-lg border border-slate-200 py-1.5 pr-3 pl-7 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               />
-              <span className="truncate text-xs text-slate-700">
-                {preview.name}
-              </span>
             </div>
-          ) : (
-            <div className="min-h-0 flex-1 overflow-auto">
-              {loading && images.length === 0 ? (
-                <div className="flex justify-center py-10">
-                  <Loading />
-                </div>
-              ) : null}
-              {!loading && images.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-400">
-                  {query ? "没有名称匹配的图片" : "还没有上传过图片"}
-                </p>
-              ) : null}
-              <div className="grid grid-cols-4 gap-3 sm:grid-cols-5">
-                {images.map((image) => {
-                  const checked = selected.includes(image.id);
-                  return (
-                    <div
-                      key={image.id}
-                      className={`rounded-lg border p-1.5 ${
-                        checked
-                          ? "border-blue-500 bg-blue-50/60"
-                          : "border-slate-200"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        className="block w-full"
-                        onClick={() => setPreview(image)}
-                      >
-                        {/* biome-ignore lint/performance/noImgElement: library thumbnail */}
-                        <img
-                          src={image.publicUrl}
-                          alt={image.name}
-                          className="aspect-square w-full rounded object-cover"
-                        />
-                      </button>
-                      {renamingId === image.id ? (
-                        <input
-                          value={renameValue}
-                          autoFocus
-                          onChange={(event) =>
-                            setRenameValue(event.target.value)
-                          }
-                          onBlur={() => void saveRename(image)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.currentTarget.blur();
-                            }
-                          }}
-                          className="mt-1 w-full rounded border border-slate-200 px-1 py-0.5 text-[11px]"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          className="mt-1 w-full truncate text-left text-[11px] text-slate-700"
-                          title="点击改名"
-                          onClick={() => {
-                            setRenamingId(image.id);
-                            setRenameValue(image.name);
-                          }}
-                        >
-                          {image.name}
-                        </button>
-                      )}
-                      <label className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleSelected(image.id)}
-                        />
-                        选择
-                      </label>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="flex justify-end">
             <Button
               type="button"
+              variant="outline"
               size="sm"
-              disabled={selectedImages.length === 0}
-              onClick={confirmSelection}
+              disabled={selectedImages.length === 0 || deleting}
+              onClick={() => void askDelete(selectedImages)}
             >
-              {isSingleSelect ? "确认替换" : "确认"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-      <Dialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open && !deleting) setPendingDelete(null);
-        }}
-      >
-        <DialogContent className="gap-4 p-5 sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-sm font-semibold text-slate-800">
-              从图片库删除
-            </DialogTitle>
-          </DialogHeader>
-          <p className="text-xs leading-relaxed text-slate-600">
-            {pendingDelete && pendingDelete.length > 1
-              ? `从图片库删除这 ${pendingDelete.length} 张图片，存储里的文件也会清掉。`
-              : "从图片库删除这张图片，存储里的文件也会清掉。"}
-          </p>
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              disabled={deleting}
-              onClick={() => void deleteImages()}
-            >
+              <Trash2 className="size-3.5" />
               {deleting ? "正在删除" : "删除"}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
-    </>
+        </div>
+
+        {preview ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
+                onClick={() => setPreview(null)}
+              >
+                返回图片库
+              </button>
+              {onSelect ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    onSelect({
+                      src: preview.publicUrl,
+                      name: preview.name,
+                      stored: true,
+                    });
+                    setSelected([]);
+                    setPreview(null);
+                    onOpenChange(false);
+                  }}
+                >
+                  使用此图片
+                </Button>
+              ) : null}
+            </div>
+            {/* biome-ignore lint/performance/noImgElement: user-owned remote preview */}
+            <img
+              src={preview.publicUrl}
+              alt={preview.name}
+              className="min-h-0 flex-1 rounded-lg object-contain"
+            />
+            <span className="truncate text-xs text-slate-700">
+              {preview.name}
+            </span>
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-auto">
+            {loading && images.length === 0 ? (
+              <div className="flex justify-center py-10">
+                <Loading />
+              </div>
+            ) : null}
+            {!loading && images.length === 0 ? (
+              <p className="py-10 text-center text-xs text-slate-400">
+                {query ? "没有名称匹配的图片" : "还没有上传过图片"}
+              </p>
+            ) : null}
+            <div className="grid grid-cols-4 gap-3 sm:grid-cols-5">
+              {images.map((image) => {
+                const checked = selected.includes(image.id);
+                return (
+                  <div
+                    key={image.id}
+                    className={`rounded-lg border p-1.5 ${
+                      checked
+                        ? "border-blue-500 bg-blue-50/60"
+                        : "border-slate-200"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="block w-full"
+                      onClick={() => setPreview(image)}
+                    >
+                      {/* biome-ignore lint/performance/noImgElement: library thumbnail */}
+                      <img
+                        src={image.publicUrl}
+                        alt={image.name}
+                        className="aspect-square w-full rounded object-cover"
+                      />
+                    </button>
+                    {renamingId === image.id ? (
+                      <input
+                        value={renameValue}
+                        autoFocus
+                        onChange={(event) => setRenameValue(event.target.value)}
+                        onBlur={() => void saveRename(image)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.currentTarget.blur();
+                          }
+                        }}
+                        className="mt-1 w-full rounded border border-slate-200 px-1 py-0.5 text-[11px]"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="mt-1 w-full truncate text-left text-[11px] text-slate-700"
+                        title="点击改名"
+                        onClick={() => {
+                          setRenamingId(image.id);
+                          setRenameValue(image.name);
+                        }}
+                      >
+                        {image.name}
+                      </button>
+                    )}
+                    <label className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSelected(image.id)}
+                      />
+                      选择
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            size="sm"
+            disabled={selectedImages.length === 0}
+            onClick={confirmSelection}
+          >
+            {isSingleSelect ? "确认替换" : "确认"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 };

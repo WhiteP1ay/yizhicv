@@ -3,11 +3,11 @@
 import { Popover } from "@base-ui/react/popover";
 import { Check, ChevronDown, Plus, RotateCcw, X } from "lucide-react";
 import type React from "react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/shared/utils";
-import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 
 export interface ColorPreset {
   name: string;
@@ -91,9 +91,10 @@ export const ColorPickerPalette: React.FC<ColorPickerPaletteProps> = ({
   presets = DEFAULT_PRESET_COLORS,
   className,
 }) => {
-  const { resume, setCustomColorSlot } = useResumeStore();
-
-  const rawCustomColors = resume.settings.customColors;
+  const rawCustomColors = useWorkspaceStore((state) => state.customColors);
+  const setCustomColorSlot = useWorkspaceStore(
+    (state) => state.setCustomColorSlot,
+  );
   const customColors = useMemo(
     () => [
       rawCustomColors?.[0] ?? null,
@@ -107,7 +108,20 @@ export const ColorPickerPalette: React.FC<ColorPickerPaletteProps> = ({
 
   const activeSlotIndexRef = useRef<number>(0);
   const slotPickerInputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
   const [pickerTempColor, setPickerTempColor] = useState<string>("#1d4ed8");
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [open]);
 
   const handleOpenSlotPicker = (index: number) => {
     activeSlotIndexRef.current = index;
@@ -147,7 +161,7 @@ export const ColorPickerPalette: React.FC<ColorPickerPaletteProps> = ({
     <div className={cn("flex items-center justify-between gap-2", className)}>
       <span className="text-[11px] font-medium text-slate-600">{label}</span>
 
-      <Popover.Root>
+      <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger
           type="button"
           onPointerDown={(e) => e.preventDefault()}

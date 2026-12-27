@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Columns2,
-  Eye,
-  EyeOff,
-  Pencil,
-  RectangleVertical,
-  Trash2,
-} from "lucide-react";
+import { Eye, EyeOff, Pencil, Share2, Trash2 } from "lucide-react";
 import type React from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -23,9 +16,7 @@ interface CanvasTopBarProps {
   pageLabel?: string;
   isBlurMode?: boolean;
   onSetBlurMode?: (blur: boolean) => void;
-  isSplitMode: boolean;
-  onSetSingleColumn: () => void;
-  onSetDoubleColumn: () => void;
+  onShare?: () => void;
   onDeletePage?: () => void;
 }
 
@@ -40,9 +31,7 @@ export const CanvasTopBar: React.FC<CanvasTopBarProps> = ({
   pageLabel,
   isBlurMode,
   onSetBlurMode,
-  isSplitMode,
-  onSetSingleColumn,
-  onSetDoubleColumn,
+  onShare,
   onDeletePage,
 }) => {
   const showTitleEditor = typeof onStartEditingTitle === "function";
@@ -83,8 +72,21 @@ export const CanvasTopBar: React.FC<CanvasTopBarProps> = ({
         ) : null}
       </div>
 
-      {/* 右侧：脱敏开关（首页） + 单双列布局切换器 + 多页时的删页按钮 */}
+      {/* 右侧：分享按钮 + 脱敏开关（首页）+ 多页时的删页按钮 */}
       <div className="flex items-center gap-1.5">
+        {typeof onShare === "function" ? (
+          <button
+            type="button"
+            onClick={onShare}
+            data-testid="canvas-share-button"
+            className="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+            title="生成公开分享链接"
+          >
+            <Share2 className="size-3 text-slate-500" />
+            <span>分享</span>
+          </button>
+        ) : null}
+
         {typeof onSetBlurMode === "function" ? (
           <ToggleGroup
             value={[isBlurMode ? "blur" : "visible"]}
@@ -115,35 +117,6 @@ export const CanvasTopBar: React.FC<CanvasTopBarProps> = ({
             </ToggleGroupItem>
           </ToggleGroup>
         ) : null}
-
-        <ToggleGroup
-          value={[isSplitMode ? "double" : "single"]}
-          onValueChange={(val) => {
-            if (val.includes("single") && isSplitMode) {
-              onSetSingleColumn();
-            } else if (val.includes("double") && !isSplitMode) {
-              onSetDoubleColumn();
-            }
-          }}
-          className="bg-slate-100 p-0.5 rounded-lg border border-slate-200 shadow-2xs gap-0.5"
-        >
-          <ToggleGroupItem
-            value="single"
-            aria-label="单列"
-            className="size-6 rounded-md p-0 data-pressed:bg-white data-pressed:text-slate-900 data-pressed:shadow-xs text-slate-500 hover:text-slate-800 hover:bg-slate-200/50 cursor-pointer"
-            title="单列文档流布局"
-          >
-            <RectangleVertical className="w-3 h-3" />
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="double"
-            aria-label="双列"
-            className="size-6 rounded-md p-0 data-pressed:bg-white data-pressed:text-slate-900 data-pressed:shadow-xs text-slate-500 hover:text-slate-800 hover:bg-slate-200/50 cursor-pointer"
-            title="双栏侧边栏布局"
-          >
-            <Columns2 className="w-3 h-3" />
-          </ToggleGroupItem>
-        </ToggleGroup>
 
         {onDeletePage ? (
           <Button

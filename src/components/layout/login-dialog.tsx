@@ -1,8 +1,8 @@
 "use client";
 
 import { SiGithub } from "@icons-pack/react-simple-icons";
-import { RefreshCw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { FlaskConical, Sparkles, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { Button } from "@/components/ui/button";
@@ -14,86 +14,59 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { useLoginDialog } from "@/store/login-dialog";
 
-const phonePattern = /^1\d{10}$/;
+function GoogleIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.51 5.51 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.65Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.87-3a7.17 7.17 0 0 1-10.67-3.77H1.4v3.1A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.39 14.33A7.2 7.2 0 0 1 5.01 12c0-.81.14-1.6.38-2.33V6.57H1.4A12 12 0 0 0 0 12c0 1.94.46 3.77 1.4 5.43l3.99-3.1Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.4 6.57l3.99 3.1A7.16 7.16 0 0 1 12 4.75Z"
+      />
+    </svg>
+  );
+}
 
 export function LoginDialog() {
   const open = useLoginDialog((state) => state.open);
   const blocking = useLoginDialog((state) => state.blocking);
   const setOpen = useLoginDialog((state) => state.setOpen);
-  const [phone, setPhone] = useState("");
-  const [captcha, setCaptcha] = useState("");
-  const [code, setCode] = useState("");
-  const [captchaStamp, setCaptchaStamp] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
-  const [cooldown, setCooldown] = useState<{
-    phone: string;
-    remaining: number;
-  } | null>(null);
+  const { devLoginEnabled, reload } = useCurrentUser();
+  const [devLoggingIn, setDevLoggingIn] = useState(false);
 
-  const reset = () => {
-    setPhone("");
-    setCaptcha("");
-    setCode("");
-    setSending(false);
-  };
-
-  const remaining = cooldown?.phone === phone ? cooldown.remaining : 0;
-
-  useEffect(() => {
-    if (open) setCaptchaStamp(Date.now());
-  }, [open]);
-
-  useEffect(() => {
-    if (!cooldown || cooldown.remaining <= 0) return;
-    const timer = window.setTimeout(() => {
-      setCooldown((current) =>
-        current ? { ...current, remaining: current.remaining - 1 } : current,
-      );
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [cooldown]);
-
-  const refreshCaptcha = () => {
-    setCaptcha("");
-    setCaptchaStamp(Date.now());
-  };
-
-  const requirePhone = () => {
-    if (phonePattern.test(phone)) return true;
-    toast.error("请输入 11 位手机号");
-    return false;
-  };
-
-  const requestSmsCode = async () => {
-    if (!requirePhone() || sending || remaining > 0) return;
-    if (!/^[a-zA-Z0-9]{4}$/.test(captcha)) {
-      toast.error("请输入图形验证码");
-      return;
-    }
-
-    setSending(true);
+  const handleDevLogin = async () => {
+    if (devLoggingIn) return;
+    setDevLoggingIn(true);
     try {
-      const response = await fetch("/api/auth/phone/code", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, captcha }),
-      });
-      const payload: {
-        message?: string;
-        refresh?: boolean;
-        retryAfter?: number;
-      } = await response.json().catch(() => ({}));
-      toast.error(payload.message ?? "获取验证码失败");
-      if (payload.refresh) refreshCaptcha();
-      if (payload.retryAfter && payload.retryAfter > 0) {
-        setCooldown({ phone, remaining: payload.retryAfter });
+      const response = await fetch("/api/auth/dev-login", { method: "POST" });
+      if (!response.ok) {
+        toast.error("本地测试登录未开启");
+        return;
       }
+      await reload();
+      setOpen(false);
     } catch {
-      toast.error("获取验证码失败");
+      toast.error("本地测试登录失败");
     } finally {
-      setSending(false);
+      setDevLoggingIn(false);
     }
   };
 
@@ -103,13 +76,11 @@ export function LoginDialog() {
       onOpenChange={(next) => {
         if (!next && blocking) return;
         setOpen(next);
-        if (!next) reset();
       }}
     >
-      <DialogContent className="sm:max-w-[480px] gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 shadow-[0_24px_64px_-16px_rgba(15,23,42,0.28),0_4px_16px_-4px_rgba(15,23,42,0.1)] ring-1 ring-slate-900/[0.08]">
+      <DialogContent className="sm:max-w-[440px] gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 shadow-[0_24px_64px_-16px_rgba(15,23,42,0.28),0_4px_16px_-4px_rgba(15,23,42,0.1)] ring-1 ring-slate-900/[0.08]">
         {/* 深色系顶部视觉区：品牌标题 + 右侧悬浮迷你简历画布 */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-950 to-[#070B14] px-7 pt-6 pb-5 select-none">
-          {/* 极克制的背景点阵与微光 */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-950 to-[#070B14] px-7 pt-6 pb-6 select-none">
           <div
             className="pointer-events-none absolute inset-0 opacity-[0.18]"
             style={{
@@ -125,11 +96,8 @@ export function LoginDialog() {
             aria-hidden="true"
             className="pointer-events-none absolute right-5 -bottom-7 w-36 -rotate-6"
           >
-            {/* 底层错落纸影 */}
             <div className="absolute -inset-0.5 translate-x-2 translate-y-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02]" />
-            {/* 主纸面 */}
             <div className="relative rounded-lg border border-white/[0.14] bg-white/[0.06] p-2.5 shadow-2xl backdrop-blur-xs">
-              {/* 顶部个人信息行 */}
               <div className="flex items-center gap-2 border-b border-white/[0.08] pb-2">
                 <div className="size-4 shrink-0 rounded-full bg-white/25" />
                 <div className="flex-1 space-y-1">
@@ -137,7 +105,6 @@ export function LoginDialog() {
                   <div className="h-1 w-16 rounded-full bg-white/25" />
                 </div>
               </div>
-              {/* 双栏排版骨架 + 中线 */}
               <div className="mt-2 grid grid-cols-[34%_1px_1fr] gap-2">
                 <div className="space-y-1.5">
                   <div className="h-1 w-full rounded-full bg-white/30" />
@@ -159,7 +126,6 @@ export function LoginDialog() {
             </div>
           </div>
 
-          {/* 左侧护字渐变 + 底边细微高光线 */}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/35 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-slate-950/60 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-white/10" />
@@ -173,150 +139,36 @@ export function LoginDialog() {
             </DialogClose>
           ) : null}
 
-          <div className="relative z-10 space-y-3.5">
-            <div className="inline-flex items-center gap-2">
-              <BrandLogo tone="light" className="size-6" />
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs font-semibold tracking-tight text-white/95">
-                  一纸简历
-                </span>
-                <span className="font-mono text-[10px] tracking-wide text-slate-400">
-                  YizhiCV
-                </span>
-              </div>
-            </div>
-
-            <DialogHeader className="gap-1">
+          <div className="relative z-10 flex items-center gap-3 py-1">
+            <BrandLogo tone="light" className="size-8 shrink-0" />
+            <DialogHeader className="gap-0.5 text-left">
               <DialogTitle className="text-lg font-semibold tracking-tight text-white">
-                登录账号
+                一纸简历
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-300/80">
-                未注册的手机号验证通过后会自动创建账号
+                云端同步，随时继续编辑
               </DialogDescription>
             </DialogHeader>
           </div>
         </div>
 
-        {/* 主体表单区域 */}
-        <div className="px-7 pt-5 pb-6">
-          <form
-            className="space-y-3.5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!requirePhone()) return;
-              toast.error("手机验证码还没接上");
-            }}
-          >
-            <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-600">手机号</span>
-              <span className="flex h-10 overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50/75 transition-all duration-150 hover:border-slate-300 focus-within:border-slate-900/35 focus-within:bg-white focus-within:ring-4 focus-within:ring-slate-900/[0.06]">
-                <span className="inline-flex items-center border-r border-slate-200/80 bg-slate-100/60 px-3 text-[13px] font-medium text-slate-500 tabular-nums">
-                  +86
-                </span>
-                <input
-                  value={phone}
-                  inputMode="numeric"
-                  autoComplete="tel"
-                  maxLength={11}
-                  placeholder="请输入 11 位手机号"
-                  className="min-w-0 flex-1 bg-transparent px-3 text-[13px] text-slate-900 tabular-nums outline-none placeholder:text-slate-400"
-                  onChange={(event) => {
-                    setPhone(
-                      event.target.value.replace(/\D/g, "").slice(0, 11),
-                    );
-                  }}
-                />
-              </span>
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-600">
-                图形验证码
-              </span>
-              <span className="flex h-10 gap-2">
-                <input
-                  value={captcha}
-                  autoComplete="off"
-                  maxLength={4}
-                  placeholder="请输入图中字符"
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200/90 bg-slate-50/75 px-3 font-mono text-[13px] tracking-widest text-slate-900 uppercase outline-none transition-all duration-150 placeholder:font-sans placeholder:tracking-normal placeholder:normal-case placeholder:text-slate-400 hover:border-slate-300 focus:border-slate-900/35 focus:bg-white focus:ring-4 focus:ring-slate-900/[0.06]"
-                  onChange={(event) => {
-                    setCaptcha(
-                      event.target.value
-                        .replace(/[^a-zA-Z0-9]/g, "")
-                        .slice(0, 4)
-                        .toUpperCase(),
-                    );
-                  }}
-                />
-                <button
-                  type="button"
-                  title="点击换一张"
-                  className="group relative h-10 w-[124px] shrink-0 overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50/80 transition-colors hover:border-slate-300 cursor-pointer"
-                  onClick={refreshCaptcha}
-                >
-                  {captchaStamp ? (
-                    // biome-ignore lint/performance/noImgElement: 图形验证码由接口按次生成
-                    <img
-                      alt="图形验证码，点击换一张"
-                      src={`/api/auth/captcha?t=${captchaStamp}`}
-                      className="h-full w-full object-cover transition-opacity group-hover:opacity-85"
-                    />
-                  ) : null}
-                  <span className="pointer-events-none absolute right-1.5 bottom-1.5 inline-flex size-4 items-center justify-center rounded-full bg-white/85 text-slate-500 opacity-0 shadow-2xs transition-opacity group-hover:opacity-100">
-                    <RefreshCw className="size-2.5" />
-                  </span>
-                </button>
-              </span>
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-600">
-                短信验证码
-              </span>
-              <span className="flex h-10 items-center overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50/75 transition-all duration-150 hover:border-slate-300 focus-within:border-slate-900/35 focus-within:bg-white focus-within:ring-4 focus-within:ring-slate-900/[0.06]">
-                <input
-                  value={code}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="6 位数字验证码"
-                  className="min-w-0 flex-1 bg-transparent px-3 text-[13px] tracking-wider text-slate-900 tabular-nums outline-none placeholder:tracking-normal placeholder:text-slate-400"
-                  onChange={(event) => {
-                    setCode(event.target.value.replace(/\D/g, "").slice(0, 6));
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={sending || remaining > 0}
-                  className="mr-1.5 h-7 shrink-0 rounded-lg px-2.5 text-xs font-medium text-slate-700 tabular-nums transition-colors hover:bg-slate-200/70 hover:text-slate-950 cursor-pointer disabled:cursor-default disabled:text-slate-400 disabled:hover:bg-transparent"
-                  onClick={() => {
-                    void requestSmsCode();
-                  }}
-                >
-                  {remaining > 0 ? `${remaining}s` : "获取验证码"}
-                </button>
-              </span>
-            </label>
-
-            <Button
-              type="submit"
-              className="mt-1 h-10 w-full rounded-xl bg-slate-900 text-[13px] font-medium text-white shadow-sm shadow-slate-900/10 hover:bg-slate-800 cursor-pointer"
-            >
-              登录
-            </Button>
-          </form>
-
-          <div className="my-4 flex items-center gap-3">
-            <div className="h-px flex-1 bg-gradient-to-r from-transparent to-slate-200" />
-            <span className="text-[11px] text-slate-400">其他方式</span>
-            <div className="h-px flex-1 bg-gradient-to-l from-transparent to-slate-200" />
-          </div>
-
+        {/* 登录操作区 */}
+        <div className="px-7 py-6 space-y-2.5">
           <Button
             type="button"
             variant="outline"
-            className="h-10 w-full rounded-xl border-slate-200/90 bg-white text-[13px] font-medium text-slate-700 shadow-2xs hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 cursor-pointer"
+            className="h-10 w-full rounded-xl border-slate-200/90 bg-white text-[13px] font-medium text-slate-800 shadow-2xs hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 cursor-pointer"
+            onClick={() => {
+              window.location.assign("/api/auth/google");
+            }}
+          >
+            <GoogleIcon className="size-4" />
+            使用 Google 登录
+          </Button>
+
+          <Button
+            type="button"
+            className="h-10 w-full rounded-xl bg-slate-900 text-[13px] font-medium text-white shadow-sm shadow-slate-900/10 hover:bg-slate-800 cursor-pointer"
             onClick={() => {
               window.location.assign("/api/auth/github");
             }}
@@ -324,6 +176,27 @@ export function LoginDialog() {
             <SiGithub className="size-4" />
             使用 GitHub 登录
           </Button>
+
+          {devLoginEnabled ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={devLoggingIn}
+              data-testid="dev-test-login"
+              className="h-9 w-full rounded-xl border-dashed border-slate-300 bg-slate-50/70 text-xs font-medium text-slate-600 hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+              onClick={() => void handleDevLogin()}
+            >
+              <FlaskConical className="size-3.5 text-slate-500" />
+              {devLoggingIn ? "登录中…" : "本地测试账号登录（仅开发环境）"}
+            </Button>
+          ) : null}
+
+          <div className="pt-1.5">
+            <p className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-xs font-medium text-amber-900">
+              <Sparkles className="size-3.5 shrink-0 text-amber-500" />
+              <span>首次登录即赠免费 AI 体验额度</span>
+            </p>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

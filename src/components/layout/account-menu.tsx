@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { clearLocalResumes } from "@/lib/client/resume-local-cache";
 import { useLoginDialog } from "@/store/login-dialog";
 
 export function AccountMenu() {
@@ -19,15 +20,15 @@ export function AccountMenu() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const login = params.get("login");
-    if (login !== "failed" && login !== "config") return;
+    const messages: Record<string, string> = {
+      config: "GitHub 登录服务暂未配置，请稍后再试",
+      failed: "GitHub 登录没有完成",
+      google_config: "Google 登录服务暂未配置，请稍后再试",
+      google_failed: "Google 登录没有完成",
+    };
+    if (!login || !(login in messages)) return;
 
-    if (login === "config") {
-      toast.error(
-        "请先在 .env.local 写入 GitHub 的 Client ID 和 Client Secret",
-      );
-    } else {
-      toast.error("GitHub 登录没有完成");
-    }
+    toast.error(messages[login]);
 
     params.delete("login");
     const next = params.toString();
@@ -42,6 +43,7 @@ export function AccountMenu() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
+      clearLocalResumes();
       window.location.reload();
     }
   };

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { isMacPlatform, useIsMac } from "@/hooks/use-platform";
 import {
   isResumeRemoteDirty,
   saveResumeNow,
@@ -31,8 +32,8 @@ function saveToast(outcome: Awaited<ReturnType<typeof saveResumeNow>>) {
 export function useResumeSave() {
   const resume = useResumeStore((state) => state.resume);
   const resumeId = resume.metadata.id;
+  const isMac = useIsMac();
   const [saving, setSaving] = useState(false);
-  const [isMac, setIsMac] = useState(false);
   const [syncTick, setSyncTick] = useState(0);
   const [saveHint, setSaveHint] = useState<SaveHint>("idle");
   const hintTimerRef = useRef<number | null>(null);
@@ -41,16 +42,6 @@ export function useResumeSave() {
     void syncTick;
     return isResumeRemoteDirty(resume);
   }, [resume, syncTick]);
-
-  useEffect(() => {
-    if (typeof navigator !== "undefined") {
-      setIsMac(
-        /(mac|iphone|ipod|ipad)/i.test(
-          navigator.platform || navigator.userAgent,
-        ),
-      );
-    }
-  }, []);
 
   useEffect(() => {
     const clearHintTimer = () => {
@@ -112,10 +103,7 @@ export function useResumeSave() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      const mac = /(mac|iphone|ipod|ipad)/i.test(
-        navigator.platform || navigator.userAgent,
-      );
-      const mod = mac ? event.metaKey : event.ctrlKey;
+      const mod = isMacPlatform() ? event.metaKey : event.ctrlKey;
       if (!mod || event.altKey || event.key.toLowerCase() !== "s") return;
 
       const target = event.target as HTMLElement | null;
@@ -130,14 +118,6 @@ export function useResumeSave() {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [save]);
-
-  useEffect(() => {
-    return useResumeStore.subscribe((state, previous) => {
-      if (state.resume !== previous.resume) {
-        setSyncTick((value) => value + 1);
-      }
-    });
-  }, []);
 
   return {
     save,

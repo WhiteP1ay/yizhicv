@@ -55,34 +55,14 @@ export const resumePageSchema = z.object({
 });
 export type ResumePage = z.infer<typeof resumePageSchema>;
 
-export const rightPanelTabSchema = z.preprocess(
-  (value) =>
-    value === "sections" || value === "design" || value === "insert"
-      ? "ai"
-      : value,
-  z.enum(["ai", "json"]).default("ai"),
-);
-export type RightPanelTab = z.infer<typeof rightPanelTabSchema>;
+export type RightPanelTab = "ai" | "json";
 
+/**
+ * 随文档保存的设置项（仅保留文档语义属性；面板宽度、浮窗位置等工作台偏好已拆至 useWorkspaceStore）。
+ * Zod 默认会安全剥离历史版本文档中残留的 UI 字段，保持 100% 向后兼容。
+ */
 export const resumeSettingsSchema = z.object({
-  rightPanelWidth: z.number().min(200).max(1000).default(336),
-  isRightPanelCollapsed: z.boolean().default(false),
-  rightPanelTab: rightPanelTabSchema,
-  previewScale: z.number().min(0.4).max(1.4).default(0.88),
   isBlurMode: z.boolean().default(false),
-  /** 画布右侧上下文检查器是否常驻显示「版面」标签 */
-  showLayoutInspector: z.boolean().default(true),
-  isJsonEditorEnabled: z.boolean().default(false),
-  /** 备选图片小窗是否打开 */
-  imageTrayOpen: z.boolean().default(false),
-  imageTrayX: z.number().default(24),
-  imageTrayY: z.number().default(88),
-  /** 右侧配置卡是否展开，缺省为展开 */
-  configCards: z.record(z.string(), z.boolean()).default({}),
-  customColors: z
-    .array(z.string().nullable())
-    .max(5)
-    .default([null, null, null, null, null]),
 });
 export type ResumeSettings = z.infer<typeof resumeSettingsSchema>;
 
@@ -114,148 +94,11 @@ export const yizhiResumeSchema = z.object({
     updatedAt: z.string(),
     language: z.enum(["zh", "en"]).default("zh"),
   }),
-  settings: resumeSettingsSchema.default({
-    rightPanelWidth: 336,
-    isRightPanelCollapsed: false,
-    rightPanelTab: "ai",
-    previewScale: 0.88,
-    isBlurMode: false,
-    showLayoutInspector: true,
-    isJsonEditorEnabled: false,
-    imageTrayOpen: false,
-    imageTrayX: 24,
-    imageTrayY: 88,
-    configCards: {},
-    customColors: [null, null, null, null, null],
-  }),
+  settings: resumeSettingsSchema.default({ isBlurMode: false }),
   design: resumeDesignSchema,
   pages: z.array(resumePageSchema).min(1).max(MAX_RESUME_PAGES),
 });
 export type YizhiResume = z.infer<typeof yizhiResumeSchema>;
-
-/**
- * 内置模块初始化预设（Presets）
- * 用于用户点击“添加模块”时快速插入对应的 HTML 模板
- */
-export interface SectionPreset {
-  key: string;
-  name: string;
-  description: string;
-  defaultSlot: "main" | "sidebar";
-  initialContent: string;
-}
-
-export const SECTION_PRESETS: Record<string, SectionPreset> = {
-  profile: {
-    key: "profile",
-    name: "个人信息名片",
-    description: "姓名、求职意向、联系方式胶囊与头像",
-    defaultSlot: "main",
-    initialContent: `
-<div class="cv-profile-card text-center pb-2">
-  <h1 class="tracking-tight"><span data-blur="true" class="cv-blur-mark">求职者</span></h1>
-  <p class="text-base font-medium text-slate-600 mt-1">资深前端全栈工程师</p>
-  <div class="cv-contacts-wrap flex flex-wrap justify-center items-center gap-x-4 gap-y-1 mt-2 text-sm text-slate-600">
-    <span>📱 <span data-blur="true" class="cv-blur-mark">138-0000-0000</span></span>
-    <span>✉️ <span data-blur="true" class="cv-blur-mark">me@example.com</span></span>
-    <span>📍 北京</span>
-    <span>🌐 <span data-blur="true" class="cv-blur-mark">github.com</span></span>
-  </div>
-</div>
-`.trim(),
-  },
-  experience: {
-    key: "experience",
-    name: "工作经历",
-    description: "标准两端对齐经历排版，带公司、岗位、日期与要点",
-    defaultSlot: "main",
-    initialContent: `
-<div class="cv-section-block mb-4">
-  <h2 class="mb-2">工作经历</h2>
-  <div class="cv-entry mb-4">
-    <div class="flex justify-between items-baseline font-semibold">
-      <h3 class="font-semibold">高级全栈工程师 · 某知名互联网科技公司</h3>
-      <span class="text-sm font-normal text-slate-500">2023.03 - 至今</span>
-    </div>
-    <div class="text-sm text-slate-500 mb-1">北京 · 核心平台研发部</div>
-    <ul class="list-disc list-outside pl-4 space-y-1 text-sm text-slate-700">
-      <li>主导核心业务系统重构，全面采用 Next.js App Router 与 Tailwind CSS 体系，提升首屏加载性能 45%。</li>
-      <li>设计并落地微前端与无头组件库方案，支撑公司 10+ 业务线独立交付。</li>
-    </ul>
-  </div>
-</div>
-`.trim(),
-  },
-  project: {
-    key: "project",
-    name: "项目经历",
-    description: "作品与项目经验展示，带技术标签与量化成果",
-    defaultSlot: "main",
-    initialContent: `
-<div class="cv-section-block mb-4">
-  <h2 class="mb-2">项目经历</h2>
-  <div class="cv-entry mb-3">
-    <div class="flex justify-between items-baseline font-semibold">
-      <h3 class="font-semibold">一纸简历 (YizhiCV) 2.0 · 独立开发者</h3>
-      <span class="text-sm font-normal text-slate-500">2024.01 - 至今</span>
-    </div>
-    <p class="text-sm text-slate-700 mt-1">基于 Next.js 15、Tailwind CSS 与 Tiptap 构建的现代化开源简历编辑器，提供双轨 AI 协作与高自由度排版引擎。</p>
-  </div>
-</div>
-`.trim(),
-  },
-  education: {
-    key: "education",
-    name: "教育背景",
-    description: "院校名、专业、学位与在校时间",
-    defaultSlot: "main",
-    initialContent: `
-<div class="cv-section-block mb-4">
-  <h2 class="mb-2">教育背景</h2>
-  <div class="cv-entry">
-    <div class="flex justify-between items-baseline font-semibold">
-      <h3 class="font-semibold">某重点大学 · 计算机科学与技术</h3>
-      <span class="text-sm font-normal text-slate-500">2018.09 - 2022.06</span>
-    </div>
-    <div class="text-sm text-slate-500">本科 · 学士学位 · 获国家励志奖学金</div>
-  </div>
-</div>
-`.trim(),
-  },
-  skill: {
-    key: "skill",
-    name: "专业技能",
-    description: "技术栈标签与技能熟练度概述",
-    defaultSlot: "sidebar",
-    initialContent: `
-<div class="cv-section-block mb-4">
-  <h2 class="mb-2">专业技能</h2>
-  <div class="cv-entry text-sm text-slate-700 space-y-2">
-    <div>
-      <span class="font-semibold text-slate-900">前端技术：</span>
-      <span>TypeScript, React 19, Next.js, Tailwind CSS, Tiptap, Zustand</span>
-    </div>
-    <div>
-      <span class="font-semibold text-slate-900">后端与工程：</span>
-      <span>Node.js, PostgreSQL, Docker, Playwright, Linux</span>
-    </div>
-  </div>
-</div>
-`.trim(),
-  },
-  custom: {
-    key: "custom",
-    name: "自定义内容",
-    description: "自由富文本块，适合荣誉奖项、自我评价或开源贡献",
-    defaultSlot: "main",
-    initialContent: `
-<div class="cv-section-block mb-4">
-  <h2 class="mb-2">更多信息</h2>
-  <p class="text-sm text-slate-700">在这里输入任何自由富文本内容，支持行内加粗、高亮、超链接与列表...</p>
-</div>
-`.trim(),
-  },
-};
 
 /**
  * 提取简历智能导出文件名（优先级：用户自定义标题 > 网页内第一条姓名 > 保底时间戳）
@@ -289,18 +132,7 @@ export const defaultResume: YizhiResume = {
     language: "zh",
   },
   settings: {
-    rightPanelWidth: 336,
-    isRightPanelCollapsed: false,
-    rightPanelTab: "ai",
-    previewScale: 0.88,
     isBlurMode: false,
-    showLayoutInspector: true,
-    isJsonEditorEnabled: false,
-    imageTrayOpen: false,
-    imageTrayX: 24,
-    imageTrayY: 88,
-    configCards: {},
-    customColors: [null, null, null, null, null],
   },
   design: {
     themeColor: "#0f172a",
@@ -319,41 +151,20 @@ export const defaultResume: YizhiResume = {
       sections: [
         {
           id: "sec_profile",
-          slot: SECTION_PRESETS.profile.defaultSlot,
+          slot: "main",
           visible: true,
-          content: SECTION_PRESETS.profile.initialContent,
-          surface: "none",
-          fullBleed: false,
-        },
-        {
-          id: "sec_experience",
-          slot: SECTION_PRESETS.experience.defaultSlot,
-          visible: true,
-          content: SECTION_PRESETS.experience.initialContent,
-          surface: "none",
-          fullBleed: false,
-        },
-        {
-          id: "sec_project",
-          slot: SECTION_PRESETS.project.defaultSlot,
-          visible: true,
-          content: SECTION_PRESETS.project.initialContent,
-          surface: "none",
-          fullBleed: false,
-        },
-        {
-          id: "sec_education",
-          slot: SECTION_PRESETS.education.defaultSlot,
-          visible: true,
-          content: SECTION_PRESETS.education.initialContent,
-          surface: "none",
-          fullBleed: false,
-        },
-        {
-          id: "sec_skills",
-          slot: SECTION_PRESETS.skill.defaultSlot,
-          visible: true,
-          content: SECTION_PRESETS.skill.initialContent,
+          content: `
+<div class="cv-profile-card text-center pb-2">
+  <h1 class="tracking-tight"><span data-blur="true" class="cv-blur-mark">求职者</span></h1>
+  <p class="text-base font-medium text-slate-600 mt-1">资深前端全栈工程师</p>
+  <div class="cv-contacts-wrap flex flex-wrap justify-center items-center gap-x-4 gap-y-1 mt-2 text-sm text-slate-600">
+    <span>📱 <span data-blur="true" class="cv-blur-mark">138-0000-0000</span></span>
+    <span>✉️ <span data-blur="true" class="cv-blur-mark">me@example.com</span></span>
+    <span>📍 北京</span>
+    <span>🌐 <span data-blur="true" class="cv-blur-mark">github.com</span></span>
+  </div>
+</div>
+`.trim(),
           surface: "none",
           fullBleed: false,
         },

@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
+import {
+  AiFileAccessError,
+  assertCanUploadAiFile,
+  recordAiFile,
+} from "@/server/ai-files";
 import { withApiAuth } from "@/server/api-auth";
 import {
   DeepSeekApiError,
   readPlatformKey,
   uploadDeepSeekFile,
 } from "@/server/deepseek";
+import { checkRateLimit } from "@/server/rate-limit";
 
 const MAX_AI_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_EXTS = new Set([
@@ -26,7 +32,15 @@ const ALLOWED_EXTS = new Set([
   "gif",
 ]);
 
-export const POST = withApiAuth(async (request) => {
+export const POST = withApiAuth(async (request, user) => {
+  const rate = checkRateLimit(`ai-files:${user.id}`, 10, 60_000);
+  if (!rate.ok) {
+    return NextResponse.json(
+      { message: `上传太频繁，请 ${rate.retryAfterSeconds} 秒后再试` },
+      { status: 429 },
+    );
+  }
+
   const apiKey = readPlatformKey();
   if (!apiKey) {
     return NextResponse.json({ message: "模型服务未就绪" }, { status: 503 });
@@ -63,9 +77,17 @@ export const POST = withApiAuth(async (request) => {
   }
 
   try {
+    await assertCanUploadAiFile(user.id, entry.size);
     const uploaded = await uploadDeepSeekFile({ apiKey, file: entry });
+    await recordAiFile(user.id, uploaded);
     return NextResponse.json(uploaded);
   } catch (error) {
+    if (error instanceof AiFileAccessError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: error.status },
+      );
+    }
     if (error instanceof DeepSeekApiError) {
       return NextResponse.json(
         { message: error.message },

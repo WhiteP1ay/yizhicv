@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
-import { isImageUploadType, MAX_IMAGE_UPLOAD_BYTES } from "@/lib/shared/image-upload";
+import {
+  isImageUploadType,
+  MAX_IMAGE_UPLOAD_BYTES,
+} from "@/lib/shared/image-upload";
 import { withApiAuth } from "@/server/api-auth";
+import { checkRateLimit } from "@/server/rate-limit";
 import { readJsonObject } from "@/server/request-json";
 import {
   deleteUserImageByUrl,
@@ -9,6 +13,14 @@ import {
 } from "@/server/user-images";
 
 export const POST = withApiAuth(async (request, user) => {
+  const rate = checkRateLimit(`uploads:${user.id}`, 30, 60_000);
+  if (!rate.ok) {
+    return NextResponse.json(
+      { message: `上传太频繁，请 ${rate.retryAfterSeconds} 秒后再试` },
+      { status: 429 },
+    );
+  }
+
   const body = await readJsonObject(request);
   const contentType =
     typeof body.contentType === "string" ? body.contentType : "";

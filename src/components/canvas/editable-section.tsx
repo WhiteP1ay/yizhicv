@@ -12,7 +12,13 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { GripVertical, Maximize2, PaintBucket, Trash2 } from "lucide-react";
 import type React from "react";
-import { useEffect } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { CanvasBubbleMenu } from "@/components/editor/bubble-menu";
 import { BlurMark } from "@/components/editor/extensions/blur-mark";
 import { ResumeTableCell } from "@/components/editor/extensions/cell-vertical-align";
@@ -35,6 +41,7 @@ import {
 import { useActiveEditorStore } from "@/store/active-editor";
 import { confirmDialog } from "@/store/confirm-dialog";
 import { useResumeStore } from "@/store/resume";
+import { useWorkspaceStore } from "@/store/workspace";
 import type { ResumeSection } from "@/types/resume";
 
 interface EditableSectionProps {
@@ -44,23 +51,40 @@ interface EditableSectionProps {
 export const EditableSection: React.FC<EditableSectionProps> = ({
   section,
 }) => {
-  const {
-    updateSectionContent,
-    setSectionSurface,
-    setSectionFullBleed,
-    removeSection,
-    setActiveSectionId,
-    activeSectionId,
-    resume,
-  } = useResumeStore();
-  const {
-    setActiveEditor,
-    notifySelectionUpdate,
-    registerEditor,
-    unregisterEditor,
-  } = useActiveEditorStore();
+  const updateSectionContent = useResumeStore(
+    (state) => state.updateSectionContent,
+  );
+  const setSectionSurface = useResumeStore((state) => state.setSectionSurface);
+  const setSectionFullBleed = useResumeStore(
+    (state) => state.setSectionFullBleed,
+  );
+  const removeSection = useResumeStore((state) => state.removeSection);
+  const canDeleteSection = useResumeStore(
+    (state) =>
+      state.resume.pages.reduce((sum, p) => sum + p.sections.length, 0) > 1,
+  );
+  const pagePadding = useResumeStore(
+    (state) => state.resume.design.pagePadding,
+  );
+  const sectionGap = useResumeStore((state) => state.resume.design.sectionGap);
+  const previewScale = useWorkspaceStore((state) => state.previewScale || 1);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [dockToolbarInside, setDockToolbarInside] = useState(false);
 
-  // dnd-kit 拖拽排序集成
+  const isActive = useActiveEditorStore(
+    (state) => state.activeSectionId === section.id,
+  );
+  const setActiveEditor = useActiveEditorStore(
+    (state) => state.setActiveEditor,
+  );
+  const notifySelectionUpdate = useActiveEditorStore(
+    (state) => state.notifySelectionUpdate,
+  );
+  const registerEditor = useActiveEditorStore((state) => state.registerEditor);
+  const unregisterEditor = useActiveEditorStore(
+    (state) => state.unregisterEditor,
+  );
+
   const {
     attributes,
     listeners,
@@ -71,7 +95,6 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
     isDragging,
   } = useSortable({ id: section.id });
 
-  const previewScale = resume.settings.previewScale || 1;
   const scaledTransform = transform
     ? {
         ...transform,
@@ -93,9 +116,9 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
         heading: {
           levels: [1, 2, 3],
         },
-        horizontalRule: false, // 禁用默认 hr，使用支持高度与颜色的 CustomDivider
-        link: false, // 纸质简历排版不需要超链接扩展，消除重名警告与非预期样式
-        trailingNode: false, // 禁用强制末尾追加空白段落，防止列表后产生无法删除的空白行
+        horizontalRule: false,
+        link: false,
+        trailingNode: false,
       }),
       CustomDivider,
       SkillBar,
@@ -161,30 +184,27 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
           "cv-inline-editor focus:outline-none min-h-[30px] prose prose-slate max-w-none text-slate-800",
       },
     },
-    onFocus: () => {
-      setActiveSectionId(section.id);
-      setActiveEditor(editor, section.id);
+    onFocus: ({ editor: currentEditor }) => {
+      setActiveEditor(currentEditor, section.id);
     },
     onSelectionUpdate: ({ editor: currentEditor }) => {
       if (currentEditor.isFocused) {
-        setActiveSectionId(section.id);
         setActiveEditor(currentEditor, section.id);
       }
       notifySelectionUpdate();
     },
-    onUpdate: ({ editor }) => {
-      updateSectionContent(section.id, editor.getHTML());
+    onUpdate: ({ editor: currentEditor }) => {
+      updateSectionContent(section.id, currentEditor.getHTML());
+      notifySelectionUpdate();
     },
   });
 
-  // 外部 content 变化时同步内容
   useEffect(() => {
     if (editor && section.content !== editor.getHTML()) {
       editor.commands.setContent(section.content, { emitUpdate: false });
     }
   }, [section.content, editor]);
 
-  // 注册全局编辑器映射，便于面板跨模块触发插入
   useEffect(() => {
     if (editor) {
       registerEditor(section.id, editor);
@@ -194,18 +214,38 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
     }
   }, [editor, section.id, registerEditor, unregisterEditor]);
 
-  // 当当前模块被置为活跃模块时，更新全局 activeEditor
-  useEffect(() => {
-    if (editor && activeSectionId === section.id) {
-      setActiveEditor(editor, section.id);
-    }
-  }, [activeSectionId, editor, section.id, setActiveEditor]);
-
-  // 激活态：当前模块被置为活跃模块
-  const isActive = activeSectionId === section.id;
-
   const surface = section.surface ?? "none";
   const fullBleed = Boolean(section.fullBleed);
+
+  const attachRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      containerRef.current = node;
+      setNodeRef(node);
+    },
+    [setNodeRef],
+  );
+
+  // 检测模块顶部距 A4 纸上边缘的实际留白；不足工具栏高度时自动内嵌停靠，避免被 overflow: clip 裁切
+  const syncToolbarPlacement = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const sheet = el.closest(".cv-page-a4");
+    if (!sheet) return;
+    const topSpace =
+      (el.getBoundingClientRect().top - sheet.getBoundingClientRect().top) /
+      previewScale;
+    setDockToolbarInside(topSpace < 42);
+  }, [previewScale]);
+
+  useLayoutEffect(() => {
+    void pagePadding;
+    void sectionGap;
+    void fullBleed;
+    void isActive;
+    syncToolbarPlacement();
+  }, [pagePadding, sectionGap, fullBleed, isActive, syncToolbarPlacement]);
+
+  const useInsideToolbar = fullBleed || dockToolbarInside;
 
   const cycleSurface = () => {
     const order = ["none", "tint", "solid"] as const;
@@ -222,15 +262,14 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
 
   return (
     <div
-      ref={setNodeRef}
+      ref={attachRef}
       style={style}
       data-section-id={section.id}
       data-surface={surface}
       data-full-bleed={fullBleed ? "true" : undefined}
+      onPointerEnter={syncToolbarPlacement}
       onPointerDown={() => {
-        if (activeSectionId !== section.id) {
-          setActiveSectionId(section.id);
-        }
+        syncToolbarPlacement();
         if (editor) {
           setActiveEditor(editor, section.id);
         }
@@ -244,12 +283,11 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
       {/* 悬停与激活把手控制栏 (外观/通栏/拖拽/删除，打印时隐藏) */}
       <div
         className={`no-print absolute ${
-          fullBleed ? "top-2 right-2" : "-top-9 right-1"
+          useInsideToolbar ? "top-1.5 right-1.5" : "-top-9 right-1"
         } z-30 ${
           isActive ? "flex" : "hidden group-hover:flex"
         } items-center gap-0.5 p-1 bg-slate-900/95 backdrop-blur-md text-white rounded-lg shadow-xl border border-slate-700/60 animate-in fade-in zoom-in-95 duration-100`}
       >
-        {/* 模块背景循环切换：无 / 浅主题底 / 深主题底反白 */}
         <Button
           type="button"
           variant="ghost"
@@ -265,23 +303,30 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
           <PaintBucket className="size-3.5" />
         </Button>
 
-        {/* 通栏贴边开关（跨越页面外边距，适合顶部个人通栏头） */}
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
+          disabled={surface === "none"}
           onClick={() => setSectionFullBleed(section.id, !fullBleed)}
-          className={`h-7 w-7 p-0 rounded transition-colors cursor-pointer ${
-            fullBleed
-              ? "bg-white/20 text-white hover:bg-white/30"
-              : "text-slate-300 hover:bg-slate-700/80 hover:text-white"
+          className={`h-7 w-7 p-0 rounded transition-colors ${
+            surface === "none"
+              ? "text-slate-500 opacity-40 cursor-not-allowed hover:bg-transparent hover:text-slate-500"
+              : fullBleed
+                ? "bg-white/20 text-white hover:bg-white/30 cursor-pointer"
+                : "text-slate-300 hover:bg-slate-700/80 hover:text-white cursor-pointer"
           }`}
-          title={fullBleed ? "取消通栏贴边" : "设为通栏贴边（贴满纸张边缘）"}
+          title={
+            surface === "none"
+              ? "需先设置模块背景后才可通栏贴边"
+              : fullBleed
+                ? "取消通栏贴边"
+                : "设为通栏贴边（贴满纸张边缘）"
+          }
         >
           <Maximize2 className="size-3.5" />
         </Button>
 
-        {/* 拖拽把手 */}
         <Button
           ref={setActivatorNodeRef}
           type="button"
@@ -295,8 +340,7 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
           <GripVertical className="size-3.5" />
         </Button>
 
-        {/* 删除模块 */}
-        {resume.pages.reduce((sum, p) => sum + p.sections.length, 0) > 1 && (
+        {canDeleteSection && (
           <Button
             type="button"
             variant="ghost"
@@ -320,10 +364,7 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
         )}
       </div>
 
-      {/* 选中文本时的悬浮气泡菜单 */}
       {editor && <CanvasBubbleMenu editor={editor} />}
-
-      {/* Tiptap 渲染的正文编辑器 */}
       <EditorContent editor={editor} />
     </div>
   );

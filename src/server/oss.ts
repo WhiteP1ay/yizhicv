@@ -1,6 +1,22 @@
 import "server-only";
 import OSS from "ali-oss";
 
+type OssConfig = {
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  accessKeySecret: string;
+  publicBase: string;
+};
+
+type CachedOss = {
+  signature: string;
+  config: OssConfig;
+  client: OSS;
+};
+
+const globalForOss = globalThis as unknown as { __yizhicvOss?: CachedOss };
+
 function envValue(name: string) {
   const value = process.env[name]?.trim() ?? "";
   if (
@@ -12,7 +28,7 @@ function envValue(name: string) {
   return value;
 }
 
-function readOssConfig() {
+function readOssConfig(): OssConfig | null {
   const region = envValue("OSS_REGION");
   const bucket = envValue("OSS_BUCKET");
   const accessKeyId = envValue("OSS_ACCESS_KEY_ID");
@@ -30,35 +46,41 @@ function readOssConfig() {
   };
 }
 
-function createClient() {
+function getOss(): { config: OssConfig; client: OSS } | null {
   const config = readOssConfig();
   if (!config) return null;
-  return {
-    config,
-    client: new OSS({
-      region: config.region,
-      bucket: config.bucket,
-      accessKeyId: config.accessKeyId,
-      accessKeySecret: config.accessKeySecret,
-      secure: true,
-    }),
-  };
+  const signature = `${config.region}|${config.bucket}|${config.accessKeyId}|${config.publicBase}`;
+  if (globalForOss.__yizhicvOss?.signature === signature) {
+    return {
+      config: globalForOss.__yizhicvOss.config,
+      client: globalForOss.__yizhicvOss.client,
+    };
+  }
+  const client = new OSS({
+    region: config.region,
+    bucket: config.bucket,
+    accessKeyId: config.accessKeyId,
+    accessKeySecret: config.accessKeySecret,
+    secure: true,
+  });
+  globalForOss.__yizhicvOss = { signature, config, client };
+  return { config, client };
 }
 
 export function publicUrlFor(objectKey: string) {
-  const config = readOssConfig();
-  if (!config) return null;
-  return `${config.publicBase}/${objectKey}`;
+  const oss = getOss();
+  if (!oss) return null;
+  return `${oss.config.publicBase}/${objectKey}`;
 }
 
 export function objectKeyFromPublicUrl(src: string) {
-  const config = readOssConfig();
-  if (!config) return null;
+  const oss = getOss();
+  if (!oss) return null;
   let url: URL;
   let base: URL;
   try {
     url = new URL(src);
-    base = new URL(config.publicBase);
+    base = new URL(oss.config.publicBase);
   } catch {
     return null;
   }
@@ -78,7 +100,7 @@ export async function signStoredUpload(input: {
   byteSize: number;
   expires: number;
 }) {
-  const oss = createClient();
+  const oss = getOss();
   if (!oss) return null;
   const uploadUrl = await oss.client.signatureUrlV4(
     "PUT",
@@ -98,8 +120,20 @@ export async function signStoredUpload(input: {
   };
 }
 
+/** 校验对象是否已真实上传到 OSS（防未上传直接调用 /complete 伪造 ready 记录） */
+export async function headStoredObject(objectKey: string): Promise<boolean> {
+  const oss = getOss();
+  if (!oss) return false;
+  try {
+    await oss.client.head(objectKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function deleteStoredObject(objectKey: string) {
-  const oss = createClient();
+  const oss = getOss();
   if (!oss) return false;
   try {
     await oss.client.delete(objectKey);

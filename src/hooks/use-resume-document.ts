@@ -19,15 +19,16 @@ export function useResumeDocument(resumeId: string) {
   const importResume = useResumeStore((state) => state.importResume);
   const [ready, setReady] = useState(false);
   const readyRef = useRef(false);
+  const userId = user?.id ?? "";
 
   useEffect(() => {
-    if (status !== "ready" || !user) return;
+    if (status !== "ready" || !userId) return;
     let cancelled = false;
     readyRef.current = false;
     setReady(false);
     void (async () => {
       try {
-        const opened = await openResume(resumeId);
+        const opened = await openResume(userId, resumeId);
         if (cancelled) return;
         if (!opened) {
           router.replace("/list");
@@ -43,7 +44,7 @@ export function useResumeDocument(resumeId: string) {
           });
         }
         importResume(opened.resume);
-        markResumeOpened(opened.resume, opened.source);
+        markResumeOpened(userId, opened.resume, opened.source);
         readyRef.current = true;
         setReady(true);
         if (opened.source === "local-newer") {
@@ -60,17 +61,18 @@ export function useResumeDocument(resumeId: string) {
     return () => {
       cancelled = true;
     };
-  }, [importResume, resumeId, router, status, user]);
+  }, [importResume, resumeId, router, status, userId]);
 
   useEffect(() => {
+    if (!userId) return;
     return useResumeStore.subscribe((state, previous) => {
       if (!readyRef.current) return;
       if (state.resume === previous.resume) return;
       if (state.resume.metadata.id !== resumeId) return;
-      mirrorLocalResume(state.resume);
+      mirrorLocalResume(userId, state.resume);
       schedulePersist(state.resume);
     });
-  }, [resumeId]);
+  }, [resumeId, userId]);
 
   useEffect(() => {
     const flushCurrent = (keepalive: boolean) => {
@@ -80,22 +82,16 @@ export function useResumeDocument(resumeId: string) {
       void flushPersist(current, { keepalive });
     };
 
-    const onBeforeUnload = () => flushCurrent(true);
     const onPageHide = () => flushCurrent(true);
-    const onPopState = () => flushCurrent(true);
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flushCurrent(true);
     };
 
-    window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", onPageHide);
-    window.addEventListener("popstate", onPopState);
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("pagehide", onPageHide);
-      window.removeEventListener("popstate", onPopState);
       document.removeEventListener("visibilitychange", onVisibility);
       flushCurrent(true);
     };
