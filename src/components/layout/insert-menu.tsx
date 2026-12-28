@@ -3,6 +3,7 @@
 import {
   BarChart3,
   Columns2,
+  GitCommitVertical,
   Globe,
   Images,
   Minus,
@@ -63,6 +64,12 @@ export const InsertMenu: React.FC = () => {
     const editor = requireEditor();
     if (!editor) return;
     editor.chain().focus().insertSideLayout().run();
+  };
+
+  const handleInsertTimeline = () => {
+    const editor = requireEditor();
+    if (!editor) return;
+    editor.chain().focus().insertTimeline().run();
   };
 
   const handleInsertDivider = () => {
@@ -134,6 +141,13 @@ export const InsertMenu: React.FC = () => {
           >
             <Columns2 className="size-3.5 text-slate-500" />
             <span>左右布局</span>
+          </MenubarItem>
+          <MenubarItem
+            onClick={handleInsertTimeline}
+            className="text-xs gap-2 cursor-pointer"
+          >
+            <GitCommitVertical className="size-3.5 text-slate-500" />
+            <span>时间线</span>
           </MenubarItem>
           <MenubarItem
             onClick={handleInsertDivider}

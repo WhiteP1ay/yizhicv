@@ -1,0 +1,312 @@
+/* 原生时间线组件样式（编辑器 NodeView、打印 PDF、列表缩略图与公开分享页共用） */
+
+:is(#cv-print-target, .cv-sheet) .cv-timeline {
+  counter-reset: cv-tl;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0.35em 0;
+}
+
+:is(#cv-print-target, .cv-sheet) .cv-timeline-item {
+  counter-increment: cv-tl;
+  position: relative;
+  display: block;
+  padding-left: 24px;
+  min-width: 0;
+}
+
+/* 静态渲染（无 NodeView 的打印/缩略图/公开分享）自动用伪元素补齐左侧轨道 */
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline-item:not(:has(> .cv-timeline-rail))::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  background: var(--cv-tl-color, var(--cv-theme, #0f172a));
+  box-sizing: border-box;
+  z-index: 2;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline-item:not(:has(> .cv-timeline-rail))::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 20px;
+  bottom: -10px;
+  width: 0;
+  border-left: 1.5px dashed
+    color-mix(
+      in srgb,
+      var(--cv-tl-color, var(--cv-theme, #0f172a)) 42%,
+      transparent
+    );
+  z-index: 1;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline-item:last-child:not(:has(> .cv-timeline-rail))::after {
+  bottom: 4px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-marker="number"]
+  .cv-timeline-item:not(:has(> .cv-timeline-rail))::before {
+  content: counter(cv-tl);
+  left: 0;
+  top: 5px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-marker="ring"]
+  .cv-timeline-item:not(:has(> .cv-timeline-rail))::before {
+  background: #ffffff;
+  border: 2.5px solid var(--cv-tl-color, var(--cv-theme, #0f172a));
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-line="solid"]
+  .cv-timeline-item:not(:has(> .cv-timeline-rail))::after {
+  border-left-style: solid;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-line="none"]
+  .cv-timeline-item:not(:has(> .cv-timeline-rail))::after {
+  display: none;
+}
+
+/* 编辑器 NodeView 真实轨道 */
+.cv-timeline-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: -8px;
+  width: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.cv-timeline-item:last-child > .cv-timeline-rail {
+  bottom: 4px;
+}
+
+.cv-timeline-marker {
+  position: relative;
+  z-index: 2;
+  margin-top: 7px;
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  background: var(--cv-tl-color, var(--cv-theme, #0f172a));
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.cv-timeline[data-marker="number"] .cv-timeline-marker {
+  margin-top: 5px;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cv-timeline[data-marker="number"] .cv-timeline-marker::before {
+  content: counter(cv-tl);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.cv-timeline[data-marker="ring"] .cv-timeline-marker {
+  background: #ffffff;
+  border: 2.5px solid var(--cv-tl-color, var(--cv-theme, #0f172a));
+}
+
+.cv-timeline-line {
+  flex: 1;
+  width: 0;
+  margin-top: 3px;
+  border-left: 1.5px dashed
+    color-mix(
+      in srgb,
+      var(--cv-tl-color, var(--cv-theme, #0f172a)) 42%,
+      transparent
+    );
+}
+
+.cv-timeline[data-line="solid"] .cv-timeline-line {
+  border-left-style: solid;
+}
+
+.cv-timeline[data-line="none"] .cv-timeline-line {
+  display: none;
+}
+
+/* 右侧条目内容卡片外观 */
+:is(#cv-print-target, .cv-sheet) .cv-timeline-body {
+  min-width: 0;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="white"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body)),
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="white"]
+  .cv-timeline-body {
+  background: #ffffff;
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--cv-tl-color, var(--cv-theme, #0f172a)) 14%,
+      #e2e8f0
+    );
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="white"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body)) {
+  margin-left: 24px;
+  padding-left: 12px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="white"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body))::before {
+  left: -21px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="white"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body))::after {
+  left: -16px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="white"][data-marker="number"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body))::before {
+  left: -24px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="tint"]
+  .cv-timeline-body,
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="tint"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body)) {
+  background: color-mix(
+    in srgb,
+    var(--cv-tl-color, var(--cv-theme, #0f172a)) 5%,
+    #ffffff
+  );
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--cv-tl-color, var(--cv-theme, #0f172a)) 16%,
+      transparent
+    );
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="tint"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body)) {
+  margin-left: 24px;
+  padding-left: 12px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="tint"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body))::before {
+  left: -21px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="tint"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body))::after {
+  left: -16px;
+}
+
+:is(#cv-print-target, .cv-sheet)
+  .cv-timeline[data-card="tint"][data-marker="number"]
+  .cv-timeline-item:not(:has(> .cv-timeline-body))::before {
+  left: -24px;
+}
+
+:is(#cv-print-target, .cv-sheet) .cv-timeline-body > :first-child {
+  margin-top: 0;
+}
+
+:is(#cv-print-target, .cv-sheet) .cv-timeline-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* 编辑器悬浮增删小把手 */
+.cv-timeline-item-actions {
+  position: absolute;
+  top: 2px;
+  left: -4px;
+  transform: translateX(-100%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+  z-index: 5;
+}
+
+.cv-timeline-item:hover > .cv-timeline-item-actions,
+.cv-timeline-item:focus-within > .cv-timeline-item-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cv-timeline-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.cv-timeline-action-btn:hover {
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.cv-timeline-action-btn.is-danger {
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.cv-timeline-action-btn.is-danger:hover {
+  background: #fef2f2;
+}

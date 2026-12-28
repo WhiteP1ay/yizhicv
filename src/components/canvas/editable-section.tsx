@@ -33,6 +33,10 @@ import { SkillBar } from "@/components/editor/extensions/skill-bar";
 import { StyledBox } from "@/components/editor/extensions/styled-box";
 import { StyledSpan } from "@/components/editor/extensions/styled-span";
 import { TextAlign } from "@/components/editor/extensions/text-align";
+import {
+  Timeline,
+  TimelineItem,
+} from "@/components/editor/extensions/timeline";
 import { Button } from "@/components/ui/button";
 import {
   IMAGE_TRAY_DRAG_TYPE,
@@ -125,6 +129,8 @@ export const EditableSection: React.FC<EditableSectionProps> = ({
       ResumeIcon,
       StyledBox,
       StyledSpan,
+      Timeline,
+      TimelineItem,
       ResumeTable,
       TextAlign,
       TableRow,

@@ -399,3 +399,32 @@ const ICON_MAP = new Map<string, ResumeIconDef>(
 export function getResumeIcon(name: string): ResumeIconDef {
   return ICON_MAP.get(name) ?? RESUME_ICONS[0];
 }
+
+const HEADING_ICON_RULES: Array<{ pattern: RegExp; name: string }> = [
+  { pattern: /教育|学历|毕业|院校|education/i, name: "graduation-cap" },
+  {
+    pattern: /工作|职业|实习|履历|employment|work|experience/i,
+    name: "briefcase",
+  },
+  { pattern: /项目|案例|作品|project/i, name: "folder-kanban" },
+  { pattern: /技术|编程|架构|开发|tech|stack/i, name: "code-2" },
+  { pattern: /技能|工具|专长|能力|skill/i, name: "wrench" },
+  { pattern: /奖项|获奖|竞赛|prize|trophy/i, name: "trophy" },
+  { pattern: /荣誉|开源|证书|认证|专利|honor|award|cert/i, name: "award" },
+  { pattern: /语言|外语|英语|language/i, name: "languages" },
+  {
+    pattern: /优势|评价|简介|总结|亮点|summary|profile|about/i,
+    name: "sparkles",
+  },
+  { pattern: /意向|目标|期望|target|objective/i, name: "target" },
+  { pattern: /校园|社团|活动|出版|研究|book|research/i, name: "book-open" },
+];
+
+/** 根据章节标题文字智能匹配内置矢量图标名 */
+export function guessSectionIconName(headingText: string): string {
+  const clean = headingText.replace(/<[^>]+>/g, "").trim();
+  for (const rule of HEADING_ICON_RULES) {
+    if (rule.pattern.test(clean)) return rule.name;
+  }
+  return "sparkles";
+}

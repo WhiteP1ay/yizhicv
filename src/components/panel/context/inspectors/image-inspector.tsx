@@ -2,11 +2,12 @@
 
 import { NodeSelection } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
-import { Globe, Images, Trash2 } from "lucide-react";
+import { Crop, Globe, Images, Trash2 } from "lucide-react";
 import type React from "react";
 import { useRef, useState } from "react";
 import type { BlockTextAlign } from "@/components/editor/extensions/text-align";
 import { ALIGN_OPTIONS } from "@/components/panel/context/inspectors/text-inspector";
+import { ImageCropDialog } from "@/components/panel/image-crop-dialog";
 import { ImageLibraryDialog } from "@/components/panel/image-library-dialog";
 import { ImageLinkDialog } from "@/components/panel/image-link-dialog";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ export const ImageSelectionInspector: React.FC<{
 }> = ({ editor }) => {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [cropOpen, setCropOpen] = useState(false);
   const [initialLink, setInitialLink] = useState("");
   const targetRef = useRef<{
     pos: number;
@@ -174,6 +176,20 @@ export const ImageSelectionInspector: React.FC<{
               <span>网络图片</span>
             </button>
           </div>
+          {typeof attrs.src === "string" && attrs.src ? (
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                captureTarget();
+                setCropOpen(true);
+              }}
+              className="flex h-7 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-900"
+            >
+              <Crop className="size-3 text-slate-500" />
+              <span>裁剪证件照 / 图片</span>
+            </button>
+          ) : null}
         </div>
 
         <Separator className="bg-slate-100" />
@@ -286,6 +302,18 @@ export const ImageSelectionInspector: React.FC<{
           });
         }}
       />
+
+      {cropOpen && typeof attrs.src === "string" && attrs.src ? (
+        <ImageCropDialog
+          open={cropOpen}
+          onOpenChange={setCropOpen}
+          src={attrs.src}
+          alt={typeof attrs.alt === "string" ? attrs.alt : undefined}
+          onCropped={(next) => {
+            replaceImageSource(next);
+          }}
+        />
+      ) : null}
     </>
   );
 };

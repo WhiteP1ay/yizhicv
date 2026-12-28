@@ -2,8 +2,10 @@ import { nanoid } from "nanoid";
 import { temporal } from "zundo";
 import { create } from "zustand";
 import { clearedResume } from "@/lib/shared/resume-document";
+import { guessSectionIconName } from "@/lib/shared/resume-icons";
 import {
   applyResumeToolCalls,
+  hydrateAndSanitizeSectionHtml,
   type ResumeToolCall,
   type ResumeToolExecutionResult,
 } from "@/lib/shared/resume-ops";
@@ -45,6 +47,7 @@ interface ResumeState {
   setDividerLength: (length: ColumnDividerLength, pageId?: string) => void;
   setThemeColor: (color: string) => void;
   setHeadingStyle: (style: HeadingStyle) => void;
+  applyHeadingIcons: (mode: "none" | "plain" | "circle") => void;
   setFontFamily: (font: "sans" | "serif" | "mono") => void;
   setFontSize: (size: number) => void;
   setLineHeight: (lineHeight: number) => void;
@@ -289,6 +292,43 @@ export const useResumeStore = create<ResumeState>()(
 
         setThemeColor: (themeColor) => updateDesign({ themeColor }),
         setHeadingStyle: (headingStyle) => updateDesign({ headingStyle }),
+        applyHeadingIcons: (mode) =>
+          set((state) => {
+            const LEADING_ICON_RE =
+              /^\s*<span\b[^>]*\bdata-type=(?:"resume-icon"|'resume-icon')[^>]*>[\s\S]*?<\/span>\s*/i;
+            const nextPages = state.resume.pages.map((page) => ({
+              ...page,
+              sections: page.sections.map((section) => {
+                if (!/<h2\b/i.test(section.content)) return section;
+                const nextContent = section.content.replace(
+                  /(<h2\b[^>]*>)([\s\S]*?)(<\/h2>)/gi,
+                  (_match, open: string, inner: string, close: string) => {
+                    const existingNameMatch = inner.match(
+                      /^\s*<span\b[^>]*\bdata-type=(?:"resume-icon"|'resume-icon')[^>]*\bdata-name=(?:"([^"]+)"|'([^']+)')/i,
+                    );
+                    const stripped = inner.replace(LEADING_ICON_RE, "");
+                    if (mode === "none") {
+                      return `${open}${stripped}${close}`;
+                    }
+                    const iconName =
+                      existingNameMatch?.[1] ||
+                      existingNameMatch?.[2] ||
+                      guessSectionIconName(stripped);
+                    const hydratedIcon = hydrateAndSanitizeSectionHtml(
+                      `<span data-type="resume-icon" data-name="${iconName}" data-size="13" data-variant="${mode}"></span>`,
+                    );
+                    return `${open}${hydratedIcon}${stripped}${close}`;
+                  },
+                );
+                return nextContent === section.content
+                  ? section
+                  : { ...section, content: nextContent };
+              }),
+            }));
+            return {
+              resume: touch(state.resume, { pages: nextPages }),
+            };
+          }),
         setFontFamily: (fontFamily) => updateDesign({ fontFamily }),
         setFontSize: (fontSize) => updateDesign({ fontSize }),
         setLineHeight: (lineHeight) => updateDesign({ lineHeight }),

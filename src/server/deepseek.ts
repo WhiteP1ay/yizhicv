@@ -6,6 +6,7 @@ import type {
   ResumeToolCall,
 } from "@/lib/shared/resume-ops";
 import type { TokenUsage } from "@/server/ai-pricing";
+import { objectKeyFromPublicUrl } from "@/server/oss";
 
 const MODEL = "deepseek-flash";
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
@@ -132,17 +133,43 @@ function buildWireMessages(
     }
 
     if (msg.role === "user") {
+      const storedImages = (msg.files ?? []).filter((file) =>
+        Boolean(file.publicUrl),
+      );
+      const storedImagesNote =
+        storedImages.length > 0
+          ? `\n\n[已自动存入用户图库的附件图片]\n${storedImages
+              .map(
+                (file) => `- ${file.filename} -> publicUrl: ${file.publicUrl}`,
+              )
+              .join(
+                "\n",
+              )}\n（如需设为简历头像或插图，可直接使用上述 publicUrl 并标记 data-stored="true"）`
+          : "";
+
       const textContent =
         i === lastUserIndex && options.resumeContextNote
-          ? `${msg.content}\n\n${options.resumeContextNote}`
-          : msg.content;
+          ? `${msg.content}${storedImagesNote}\n\n${options.resumeContextNote}`
+          : `${msg.content}${storedImagesNote}`;
 
       const hasFiles = Boolean(msg.files && msg.files.length > 0);
       const hasImages = Boolean(msg.images && msg.images.length > 0);
       if (hasFiles || hasImages) {
         const parts: WireContentPart[] = [];
         for (const file of msg.files ?? []) {
-          parts.push({ type: "file", file_id: file.id });
+          // 已存入本站 OSS 的图片附件直走原生多模态 image_url，保真度与色彩还原远高于 user_data 文件解析
+          const isTrustedOssImage =
+            Boolean(file.publicUrl) &&
+            file.publicUrl?.startsWith("https://") &&
+            Boolean(objectKeyFromPublicUrl(file.publicUrl));
+          if (isTrustedOssImage && file.publicUrl) {
+            parts.push({
+              type: "image_url",
+              image_url: { url: file.publicUrl },
+            });
+          } else {
+            parts.push({ type: "file", file_id: file.id });
+          }
         }
         for (const url of msg.images ?? []) {
           parts.push({ type: "image_url", image_url: { url } });

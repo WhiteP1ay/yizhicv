@@ -75,10 +75,6 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
 
   const [overflowPx, setOverflowPx] = useState(0);
   const overflowHiddenIdsRef = useRef<string[]>([]);
-  const mountedRef = useRef(false);
-  const wasOverflowingRef = useRef(false);
-  const promptOpenRef = useRef(false);
-  const promptDismissedRef = useRef(false);
 
   const { layout, sections } = page;
   const { isResizing, liveWidth, handlePointerDownResize } = useSidebarResize({
@@ -135,7 +131,6 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
         measureOverflow();
-        mountedRef.current = true;
       });
     };
 
@@ -160,44 +155,6 @@ export const CanvasPageSheet: React.FC<CanvasPageSheetProps> = ({
     const rafId = window.requestAnimationFrame(measureOverflow);
     return () => window.cancelAnimationFrame(rafId);
   }, [sections, pagePadding, paperStyle, measureOverflow]);
-
-  useEffect(() => {
-    const isOverflowing = overflowPx > 0;
-    const prevOverflowing = wasOverflowingRef.current;
-    wasOverflowingRef.current = isOverflowing;
-
-    if (!isOverflowing) {
-      promptDismissedRef.current = false;
-      return;
-    }
-
-    if (
-      !mountedRef.current ||
-      prevOverflowing ||
-      !canAddPage ||
-      promptOpenRef.current ||
-      promptDismissedRef.current
-    ) {
-      return;
-    }
-
-    promptOpenRef.current = true;
-    void (async () => {
-      const ok = await confirmDialog({
-        title: "当前页内容已超出 A4 高度",
-        description:
-          "单张 A4 纸已放不下当前内容，是否新增第二页？你也可以暂不添加，手动精简内容或调小字号、行距与页边距。",
-        confirmLabel: "添加第二页",
-        cancelLabel: "暂不添加",
-      });
-      promptOpenRef.current = false;
-      if (ok) {
-        onAddSecondPage(overflowHiddenIdsRef.current);
-      } else {
-        promptDismissedRef.current = true;
-      }
-    })();
-  }, [overflowPx, canAddPage, onAddSecondPage]);
 
   const sidebarSections = useMemo(
     () => sections.filter((s) => s.visible && s.slot === "sidebar"),

@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Gauge, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -28,6 +28,7 @@ import {
   titleFromMessages,
 } from "@/lib/shared/ai-threads";
 import { confirmDialog } from "@/store/confirm-dialog";
+import { useSettingsDialog } from "@/store/settings-dialog";
 
 export function AiPanel({
   trailingAction,
@@ -326,6 +327,18 @@ export function AiPanel({
             <Trash2 className="size-3.5" />
           </button>
         ) : null}
+
+        <button
+          type="button"
+          aria-label="余额"
+          title="查看 AI 余额与充值"
+          data-testid="ai-balance-button"
+          className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+          onClick={() => useSettingsDialog.getState().openDialog()}
+        >
+          <Gauge className="size-3.5 shrink-0 text-amber-600" />
+          <span>余额</span>
+        </button>
 
         <button
           type="button"

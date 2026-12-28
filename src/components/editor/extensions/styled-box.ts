@@ -52,10 +52,19 @@ export const StyledBox = Node.create({
         priority: 40,
         getAttrs: (node) => {
           if (!(node instanceof HTMLElement)) return false;
-          if (node.getAttribute("data-type") === "skill-bar") return false;
+          const dataType = node.getAttribute("data-type");
+          if (
+            dataType === "skill-bar" ||
+            dataType === "timeline" ||
+            dataType === "timeline-item"
+          ) {
+            return false;
+          }
           if (node.classList.contains("cv-skill-bar")) return false;
           if (node.classList.contains("cv-skill-bar-track")) return false;
           if (node.classList.contains("cv-skill-bar-fill")) return false;
+          if (node.classList.contains("cv-timeline")) return false;
+          if (node.classList.contains("cv-timeline-item")) return false;
 
           const className = (node.getAttribute("class") || "").trim();
           const style = cleanStyle(node.getAttribute("style"));

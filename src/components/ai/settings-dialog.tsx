@@ -319,7 +319,7 @@ export function SettingsDialog() {
           </button>
 
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>由 Waffo 提供安全托管收银台</span>
+            <span>采用第三方安全托管收银台</span>
             <div className="flex items-center gap-2">
               <Link
                 href="/pricing"

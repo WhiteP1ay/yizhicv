@@ -10,22 +10,37 @@ import {
   AlignVerticalJustifyStart,
   Bold,
   EyeOff,
+  Grid2x2,
   Highlighter,
   Italic,
   Minus,
   Plus,
+  Trash2,
   Underline,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import type React from "react";
+import { useState } from "react";
 import type { CellVerticalAlign } from "@/components/editor/extensions/cell-vertical-align";
+import type { ResumeIconVariant } from "@/components/editor/extensions/resume-icon";
 import type { BlockTextAlign } from "@/components/editor/extensions/text-align";
 import { ColorPickerPalette } from "@/components/panel/color-picker-palette";
+import { TimelineSettingsBlock } from "@/components/panel/context/inspectors/timeline-inspector";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Separator } from "@/components/ui/separator";
+import type { SvgElementSpec } from "@/lib/shared/resume-icons";
 import { useActiveEditorStore } from "@/store/active-editor";
 import { useResumeStore } from "@/store/resume";
 import type { SectionSurface } from "@/types/resume";
+
+const IconLibraryDialog = dynamic(
+  () =>
+    import("@/components/panel/icon-library-dialog").then(
+      (mod) => mod.IconLibraryDialog,
+    ),
+  { ssr: false },
+);
 
 export const ALIGN_OPTIONS: Array<{
   value: BlockTextAlign;
@@ -101,6 +116,80 @@ export const TextSelectionInspector: React.FC<{
   const isH1 = editor.isActive("heading", { level: 1 });
   const isH2 = editor.isActive("heading", { level: 2 });
   const isH3 = editor.isActive("heading", { level: 3 });
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [headingIconVariant, setHeadingIconVariant] =
+    useState<ResumeIconVariant>("circle");
+  const [headingIconSize, setHeadingIconSize] = useState(14);
+
+  const headingFirstIcon = (() => {
+    if (!isH2) return null;
+    const { $from } = editor.state.selection;
+    for (let depth = $from.depth; depth >= 0; depth -= 1) {
+      const node = $from.node(depth);
+      if (node.type.name === "heading" && node.attrs.level === 2) {
+        const firstChild = node.firstChild;
+        const startPos = $from.start(depth);
+        if (firstChild?.type.name === "resumeIcon") {
+          return {
+            pos: startPos,
+            size: firstChild.nodeSize,
+            name: String(firstChild.attrs.name || "sparkles"),
+            variant:
+              firstChild.attrs.variant === "plain"
+                ? ("plain" as const)
+                : ("circle" as const),
+            iconSize:
+              typeof firstChild.attrs.size === "number"
+                ? firstChild.attrs.size
+                : 14,
+          };
+        }
+        return {
+          pos: startPos,
+          size: 0,
+          name: null,
+          variant: headingIconVariant,
+          iconSize: headingIconSize,
+        };
+      }
+    }
+    return null;
+  })();
+
+  const handlePickHeadingIcon = (picked: {
+    name: string;
+    elements: SvgElementSpec[];
+  }) => {
+    if (editor.isDestroyed || !headingFirstIcon) return;
+    const iconNode = editor.schema.nodes.resumeIcon?.create({
+      name: picked.name,
+      elements: picked.elements,
+      size: headingIconSize,
+      color: "",
+      variant: headingIconVariant,
+    });
+    if (!iconNode) return;
+    const tr =
+      headingFirstIcon.size > 0
+        ? editor.state.tr.replaceWith(
+            headingFirstIcon.pos,
+            headingFirstIcon.pos + headingFirstIcon.size,
+            iconNode,
+          )
+        : editor.state.tr.insert(headingFirstIcon.pos, iconNode);
+    editor.view.dispatch(tr);
+  };
+
+  const handleRemoveHeadingIcon = () => {
+    if (editor.isDestroyed || !headingFirstIcon || headingFirstIcon.size <= 0) {
+      return;
+    }
+    const tr = editor.state.tr.delete(
+      headingFirstIcon.pos,
+      headingFirstIcon.pos + headingFirstIcon.size,
+    );
+    editor.view.dispatch(tr);
+  };
 
   const textStyleAttrs = editor.getAttributes("textStyle") || {};
   const currentColor = (textStyleAttrs.color as string) || "";
@@ -302,6 +391,54 @@ export const TextSelectionInspector: React.FC<{
         />
       </div>
 
+      {isH2 && headingFirstIcon ? (
+        <div className="space-y-1.5">
+          <span className="text-[11px] font-medium text-slate-600">
+            章节图标
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setHeadingIconVariant(headingFirstIcon.variant);
+                setHeadingIconSize(headingFirstIcon.iconSize);
+                setIconPickerOpen(true);
+              }}
+              className="h-7 flex-1 gap-1.5 text-[11px] font-medium text-slate-700 hover:text-slate-900 cursor-pointer"
+            >
+              <Grid2x2 className="size-3.5" />
+              <span>{headingFirstIcon.name ? "更换图标" : "添加图标"}</span>
+            </Button>
+            {headingFirstIcon.name ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={handleRemoveHeadingIcon}
+                className="size-7 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                title="移除章节图标"
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
+          <IconLibraryDialog
+            open={iconPickerOpen}
+            onOpenChange={setIconPickerOpen}
+            selectedName={headingFirstIcon.name ?? undefined}
+            variant={headingIconVariant}
+            size={headingIconSize}
+            onVariantChange={setHeadingIconVariant}
+            onSizeChange={setHeadingIconSize}
+            onSelect={handlePickHeadingIcon}
+          />
+        </div>
+      ) : null}
+
       <div data-testid="align-inspector" className="space-y-1.5">
         <span className="text-[11px] font-medium text-slate-600">对齐方式</span>
         <SegmentedControl
@@ -325,6 +462,10 @@ export const TextSelectionInspector: React.FC<{
           />
         ) : null}
       </div>
+
+      {!hasRangeSelection && editor.isActive("timeline") ? (
+        <TimelineSettingsBlock editor={editor} />
+      ) : null}
 
       {!hasRangeSelection && activeSection && activeSectionId ? (
         <>

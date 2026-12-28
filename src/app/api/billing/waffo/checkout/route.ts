@@ -44,7 +44,7 @@ export const POST = withApiAuth(async (request, user) => {
     return NextResponse.json(
       {
         code: "PAYMENT_NOT_CONFIGURED",
-        message: "支付通道配置不完整，请联系管理员检查 Waffo 环境变量",
+        message: "支付通道暂未就绪，请稍后再试",
       },
       { status: 503 },
     );

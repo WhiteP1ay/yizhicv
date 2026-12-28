@@ -59,6 +59,29 @@
   background: color-mix(in srgb, var(--cv-theme, #0f172a) 26%, transparent);
 }
 
+/* 标题内自带小图标时：胶囊线风格自动隐藏多余的左侧竖块，改为「图标 + 标题 + 右侧贯穿线」 */
+:is(#cv-print-target, .cv-sheet)[data-heading-style="pill-line"]
+  h2:has(.cv-resume-icon)::before,
+:is(#cv-print-target, .cv-sheet)[data-heading-style="pill-line"]
+  .cv-inline-editor
+  h2:has(.cv-resume-icon)::before {
+  display: none;
+}
+
+:is(#cv-print-target, .cv-sheet) h2 .cv-resume-icon,
+:is(#cv-print-target, .cv-sheet) .cv-inline-editor h2 .cv-resume-icon {
+  flex-shrink: 0;
+  color: var(--cv-icon-color, var(--cv-theme, #0f172a));
+}
+
+:is(#cv-print-target, .cv-sheet) h2 .cv-resume-icon[data-variant="circle"],
+:is(#cv-print-target, .cv-sheet)
+  .cv-inline-editor
+  h2
+  .cv-resume-icon[data-variant="circle"] {
+  color: #ffffff;
+}
+
 /* 4. 模块外观：浅主题色卡片 */
 .cv-section-surface[data-surface="tint"] {
   background: color-mix(in srgb, var(--cv-theme, #0f172a) 6%, #ffffff);
@@ -77,14 +100,14 @@
 
 .cv-section-surface[data-surface="solid"] .cv-inline-editor,
 .cv-section-surface[data-surface="solid"] .prose {
-  color: rgba(255, 255, 255, 0.92) !important;
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .cv-section-surface[data-surface="solid"] h1,
 .cv-section-surface[data-surface="solid"] h2,
 .cv-section-surface[data-surface="solid"] h3,
 .cv-section-surface[data-surface="solid"] strong {
-  color: #ffffff !important;
+  color: #ffffff;
 }
 
 .cv-section-surface[data-surface="solid"] p,

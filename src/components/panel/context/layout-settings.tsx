@@ -156,6 +156,30 @@ export const LayoutSettings: React.FC = () => {
   });
   const setThemeColor = useResumeStore((state) => state.setThemeColor);
   const setHeadingStyle = useResumeStore((state) => state.setHeadingStyle);
+  const applyHeadingIcons = useResumeStore((state) => state.applyHeadingIcons);
+  const headingIconMode = useResumeStore((state) => {
+    let foundPlain = false;
+    let foundCircle = false;
+    const re =
+      /<h2\b[^>]*>\s*<span\b[^>]*\bdata-type=(?:"resume-icon"|'resume-icon')[^>]*>/gi;
+    for (const page of state.resume.pages) {
+      for (const section of page.sections) {
+        const matches = section.content.match(re);
+        if (!matches) continue;
+        for (const tag of matches) {
+          if (/data-variant=(?:"circle"|'circle')/i.test(tag)) {
+            foundCircle = true;
+          } else {
+            foundPlain = true;
+          }
+        }
+      }
+    }
+    if (foundCircle && !foundPlain) return "circle" as const;
+    if (foundPlain && !foundCircle) return "plain" as const;
+    if (!foundCircle && !foundPlain) return "none" as const;
+    return null;
+  });
   const setFontFamily = useResumeStore((state) => state.setFontFamily);
   const setFontSize = useResumeStore((state) => state.setFontSize);
   const setLineHeight = useResumeStore((state) => state.setLineHeight);
@@ -194,6 +218,27 @@ export const LayoutSettings: React.FC = () => {
               { value: "pill-line", label: "胶囊线" },
             ]}
             onValueChange={(next) => setHeadingStyle(next as HeadingStyle)}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-medium text-slate-600">章节图标</span>
+            <span className="text-[10px] text-slate-400">按标题自动匹配</span>
+          </div>
+          <SegmentedControl
+            columns={3}
+            size="xs"
+            itemClassName="px-1"
+            value={headingIconMode}
+            options={[
+              { value: "none", label: "无图标" },
+              { value: "plain", label: "纯图标" },
+              { value: "circle", label: "圆徽标" },
+            ]}
+            onValueChange={(next) =>
+              applyHeadingIcons(next as "none" | "plain" | "circle")
+            }
           />
         </div>
       </section>

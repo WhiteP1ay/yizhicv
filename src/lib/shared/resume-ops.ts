@@ -31,6 +31,8 @@ export const RESUME_TOOL_NAMES = [
   "replace_resume",
   "measure_canvas",
   "inspect_canvas_visual",
+  "list_user_images",
+  "crop_image",
   "ask_user_options",
 ] as const;
 
@@ -308,6 +310,12 @@ export function hydrateAndSanitizeSectionHtml(rawHtml: string): string {
 
       return `<span data-type="resume-icon" data-name="${escapeHtmlAttr(iconDef.name)}" data-size="${size}" data-color="${escapeHtmlAttr(color)}" data-variant="${variant}" class="cv-resume-icon"${styleAttr}><svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svgInner}</svg></span>`;
     },
+  );
+
+  // 3. 避免相邻的胶囊/行内样式 span 被 ProseMirror 合并为单个连续 Mark：强制插入普通空格分隔
+  html = html.replace(
+    /(<\/span>)(<span\b[^>]*(?:\bdata-badge|\bdata-span|\bclass\s*=\s*["'][^"']*cv-badge)[^>]*>)/gi,
+    "$1 $2",
   );
 
   return sanitizeResumeHtml(html);
@@ -690,14 +698,27 @@ export function applyResumeToolCall(
         }
       }
 
+      const nonEmptyPages = nextPages.filter(
+        (page) => page.sections.length > 0,
+      );
+      const finalPages = nonEmptyPages.length > 0 ? nonEmptyPages : nextPages;
+
+      const summary =
+        finalPages.length > resume.pages.length
+          ? `已扩展为 ${finalPages.length} 页并调整模块排布`
+          : finalPages.length < resume.pages.length
+            ? "已合并为单页并调整模块顺序"
+            : "调整了模块顺序与排布";
+
       return {
-        nextResume: touchResume(resume, { pages: nextPages }),
+        nextResume: touchResume(resume, { pages: finalPages }),
         changed: true,
         result: {
           id: call.id,
           name: call.name,
           ok: true,
-          summary: "调整了模块顺序与分栏分布",
+          summary,
+          data: { pageCount: finalPages.length },
         },
       };
     }
@@ -719,21 +740,34 @@ export function applyResumeToolCall(
       const { title, ...designPatch } = parsed.data;
       const nextDesign = mergeDesign(resume.design, designPatch);
 
+      const headingLabels: Record<string, string> = {
+        plain: "极简",
+        underline: "底线",
+        "left-bar": "左竖条",
+        "pill-line": "胶囊延伸线",
+      };
+      const fontLabels: Record<string, string> = {
+        sans: "无衬线体",
+        serif: "衬线体",
+        mono: "等宽字体",
+      };
+
       const tags: string[] = [];
       if (title) tags.push(`标题「${title}」`);
-      if (designPatch.themeColor) tags.push(`主题色 ${nextDesign.themeColor}`);
+      if (designPatch.themeColor) tags.push("主题配色");
       if (designPatch.headingStyle)
-        tags.push(`标题风格 ${nextDesign.headingStyle}`);
-      if (designPatch.fontFamily) tags.push(`字体 ${nextDesign.fontFamily}`);
-      if (designPatch.fontSize !== undefined)
-        tags.push(`字号 ${nextDesign.fontSize}pt`);
-      if (designPatch.lineHeight !== undefined)
-        tags.push(`行高 ${nextDesign.lineHeight}`);
-      if (designPatch.sectionGap !== undefined)
-        tags.push(`模块间距 ${nextDesign.sectionGap}`);
-      if (designPatch.pagePadding !== undefined)
-        tags.push(`页边距 ${nextDesign.pagePadding}`);
-      if (designPatch.customCss !== undefined) tags.push("自定义样式");
+        tags.push(
+          `标题风格（${headingLabels[nextDesign.headingStyle] ?? nextDesign.headingStyle}）`,
+        );
+      if (designPatch.fontFamily)
+        tags.push(
+          `字体（${fontLabels[nextDesign.fontFamily] ?? nextDesign.fontFamily}）`,
+        );
+      if (designPatch.fontSize !== undefined) tags.push("正文字号");
+      if (designPatch.lineHeight !== undefined) tags.push("行距");
+      if (designPatch.sectionGap !== undefined) tags.push("模块间距");
+      if (designPatch.pagePadding !== undefined) tags.push("页边距");
+      if (designPatch.customCss !== undefined) tags.push("整体视觉细节");
 
       return {
         nextResume: touchResume(resume, {
@@ -747,8 +781,8 @@ export function applyResumeToolCall(
           ok: true,
           summary:
             tags.length > 0
-              ? `调整样式：${tags.slice(0, 4).join("、")}`
-              : "更新设计样式",
+              ? `调整版面：${tags.slice(0, 4).join("、")}`
+              : "更新整体视觉样式",
         },
       };
     }
@@ -783,7 +817,7 @@ export function applyResumeToolCall(
         layoutPatch.sidebarWidth === 0
           ? "切换为单栏布局"
           : layoutPatch.sidebarWidth && layoutPatch.sidebarWidth > 0
-            ? `双栏布局（侧栏 ${layoutPatch.sidebarWidth}px）`
+            ? "调整为双栏布局"
             : "调整页面分栏版式";
 
       return {
@@ -1046,7 +1080,8 @@ export const RESUME_AI_TOOLS: DeepSeekFunctionTool[] = [
     type: "function",
     function: {
       name: "reorder_sections",
-      description: "调整模块排列顺序、在主栏/侧栏间移动或跨页分配模块。",
+      description:
+        "调整模块排列顺序、在主栏/侧栏间移动，或通过传入 page_1 与 page_2 将完整模块自然分配到两张 A4 纸（最多 2 页，不拆散单个模块）。",
       parameters: {
         type: "object",
         properties: {
@@ -1253,16 +1288,81 @@ export const RESUME_AI_TOOLS: DeepSeekFunctionTool[] = [
   {
     type: "function",
     function: {
+      name: "list_user_images",
+      description:
+        "查询用户个人图库中已保存的图片（如证件照、项目截图、作品配图），返回图片名称与可直接插入简历的 publicUrl。",
+      parameters: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description:
+              "可选：按图片名称关键字筛选，省略则返回最近上传的图片列表",
+          },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "crop_image",
+      description:
+        "按归一化比例坐标（0-1）裁剪用户的个人照片（仅用于把生活照/半身照裁成标准 3:4 或 1:1 简历证件照头像并存入个人图库，返回新 publicUrl）。严禁用来从参考简历截图里抠取装饰图案。",
+      parameters: {
+        type: "object",
+        properties: {
+          imageUrl: {
+            type: "string",
+            description:
+              "待裁剪图片的公网 URL（来自附件图库 URL 或简历现有图片）",
+          },
+          x: {
+            type: "number",
+            minimum: 0,
+            maximum: 0.95,
+            description: "裁剪框左上角 X 占比（0-1）",
+          },
+          y: {
+            type: "number",
+            minimum: 0,
+            maximum: 0.95,
+            description: "裁剪框左上角 Y 占比（0-1）",
+          },
+          width: {
+            type: "number",
+            minimum: 0.05,
+            maximum: 1,
+            description: "裁剪框宽度占比（0.05-1）",
+          },
+          height: {
+            type: "number",
+            minimum: 0.05,
+            maximum: 1,
+            description: "裁剪框高度占比（0.05-1）",
+          },
+          name: {
+            type: "string",
+            description: "可选：裁剪后存入图库的名称，如「证件照头像」",
+          },
+        },
+        required: ["imageUrl", "x", "y", "width", "height"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "ask_user_options",
       description:
-        "当存在多个互斥调整方案或需要用户主观拍板（如选压页方式、选目标岗位风格、选要优化的模块）时，向界面弹出可点击的选择卡片，避免用户手动打字。调用后会等待用户点选。",
+        "当存在多个互斥调整方案或需要用户主观拍板（如选压页方式、选目标岗位风格、选要优化的模块）时，向界面弹出可点击的选择卡片，避免用户手动打字。调用后会等待用户点选。注意：question、label、description 必须全部使用普通用户能看懂的自然中文，禁止出现 HTML/CSS 属性、px 数值或内部模块 ID。",
       parameters: {
         type: "object",
         properties: {
           question: {
             type: "string",
             description:
-              "简洁明了的问题标题，例如：希望用哪种方案压缩顶栏高度？",
+              "简洁明了的问题标题，例如：希望用哪种方式给下面腾出更多空间？",
           },
           multiSelect: {
             type: "boolean",
@@ -1278,11 +1378,11 @@ export const RESUME_AI_TOOLS: DeepSeekFunctionTool[] = [
                 id: { type: "string", description: "选项短 ID，如 plan_a" },
                 label: {
                   type: "string",
-                  description: "简短选项标题，如：方案 A：缩小证件照",
+                  description: "简短通俗的选项标题，如：方案 A：稍微调小证件照",
                 },
                 description: {
                   type: "string",
-                  description: "一句话说明具体改动与预期效果",
+                  description: "用大白话一句话说明调整效果，不含代码或像素术语",
                 },
                 recommended: {
                   type: "boolean",

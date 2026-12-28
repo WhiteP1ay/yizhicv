@@ -14,7 +14,6 @@ import {
   RectangleVertical,
   Redo2,
   Save,
-  Settings,
   Share2,
   Sliders,
   Terminal,
@@ -43,20 +42,16 @@ import {
   MenubarTrigger,
 } from "@/components/ui/menubar";
 import { Separator } from "@/components/ui/separator";
-import { useIsMac } from "@/hooks/use-platform";
 import { useResumeFileActions } from "@/hooks/use-resume-file-actions";
 import { useResumeHistory } from "@/hooks/use-resume-history";
 import { useResumeSave } from "@/hooks/use-resume-save";
 import { flushResumeBeforeNavigate } from "@/lib/client/resume-library";
 import { useResumeStore } from "@/store/resume";
-import { useSettingsDialog } from "@/store/settings-dialog";
 import { useShareDialog } from "@/store/share-dialog";
 import { useWorkspaceStore } from "@/store/workspace";
 
 export const AppTopBar: React.FC = () => {
   const router = useRouter();
-  const isMac = useIsMac();
-  const openSettings = useSettingsDialog((state) => state.openDialog);
   const openShare = useShareDialog((state) => state.openDialog);
   const { canUndo, canRedo, undo, redo, undoShortcut, redoShortcut } =
     useResumeHistory();
@@ -93,8 +88,6 @@ export const AppTopBar: React.FC = () => {
     exportJson,
   } = useResumeFileActions();
 
-  const settingsShortcut = isMac ? "⌘," : "Ctrl+,";
-
   return (
     <header className="no-print h-11 px-3 bg-white/95 backdrop-blur-md border-b border-slate-200 flex items-center justify-between z-30 select-none shadow-2xs">
       <input
@@ -130,17 +123,6 @@ export const AppTopBar: React.FC = () => {
               >
                 <Files className="size-3.5 text-slate-500" />
                 <span>我的简历</span>
-              </MenubarItem>
-              <MenubarItem
-                onClick={() => openSettings()}
-                className="text-xs gap-2 cursor-pointer"
-                data-testid="settings-menu"
-              >
-                <Settings className="size-3.5 text-slate-500" />
-                <span>设置</span>
-                <MenubarShortcut className="tracking-normal">
-                  {settingsShortcut}
-                </MenubarShortcut>
               </MenubarItem>
             </MenubarContent>
           </MenubarMenu>

@@ -21,6 +21,7 @@ import {
   Sparkles,
   Square,
   Undo2,
+  UploadCloud,
   Wand2,
   X,
 } from "lucide-react";
@@ -44,7 +45,12 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
 import { captureCanvasScreenshots } from "@/lib/client/capture-canvas";
+import { cropImageToLibrary } from "@/lib/client/crop-image";
 import { measureCanvasMetrics } from "@/lib/client/measure-canvas";
+import {
+  isImageFile,
+  uploadImageToLibrary,
+} from "@/lib/client/upload-user-image";
 import type {
   AiChatTurn,
   AiChoicePrompt,
@@ -68,8 +74,54 @@ const MAX_AUTO_CONTINUES = 2;
 const ACCEPTED_FILE_TYPES =
   ".pdf,.doc,.docx,.ppt,.pptx,.html,.htm,.txt,.md,.csv,.json,.xlsx,.epub,.png,.jpg,.jpeg,.webp,.gif";
 
+const ALLOWED_FILE_EXTS = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "ppt",
+  "pptx",
+  "html",
+  "htm",
+  "txt",
+  "md",
+  "csv",
+  "json",
+  "xlsx",
+  "epub",
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "gif",
+]);
+
+function normalizePastedFile(file: File): File {
+  const trimmed = file.name?.trim() ?? "";
+  if (trimmed && trimmed.toLowerCase() !== "image.png") return file;
+  const now = new Date();
+  const stamp = [
+    String(now.getHours()).padStart(2, "0"),
+    String(now.getMinutes()).padStart(2, "0"),
+    String(now.getSeconds()).padStart(2, "0"),
+  ].join("");
+  const extFromType = file.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+  const filename = trimmed
+    ? `截图_${stamp}.${extFromType}`
+    : `附件_${stamp}.${extFromType}`;
+  return new File([file], filename, {
+    type: file.type || "image/png",
+    lastModified: file.lastModified || Date.now(),
+  });
+}
+
+function isAcceptedAttachmentFile(file: File): boolean {
+  if (isImageFile(file)) return true;
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return ALLOWED_FILE_EXTS.has(ext);
+}
+
 const IMPORT_RESUME_PROMPT =
-  "请完整读取我上传的旧简历文档，提取所有个人与经历信息，保留我当前画布的排版布局与设计风格（preserveStyle: true），按模块重构并润色美化后直接应用到简历中。";
+  "请完整读取我上传的旧简历文档，提取所有个人与经历信息，保留我当前画布的排版布局与设计风格，按模块重构并润色美化后直接应用到简历中。";
 
 const TOOL_STATUS_LABELS: Record<string, string> = {
   update_section: "正在修改简历模块…",
@@ -81,6 +133,8 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
   replace_resume: "正在重构美化整份简历…",
   measure_canvas: "正在测量 A4 页面高度…",
   inspect_canvas_visual: "正在查看画布视觉排版…",
+  list_user_images: "正在查找你的个人图库…",
+  crop_image: "正在裁剪证件照并存入图库…",
   ask_user_options: "正在整理可选方案…",
 };
 
@@ -459,6 +513,7 @@ export function AiChat({
   const [attachVisual, setAttachVisual] = useState(false);
   const [attachments, setAttachments] = useState<AiFileAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [draggingFiles, setDraggingFiles] = useState(false);
   const [stream, setStream] = useState<StreamState | null>(null);
   const [canContinueMessageId, setCanContinueMessageId] = useState<
     string | null
@@ -475,7 +530,7 @@ export function AiChat({
   const alive = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const importFileInputRef = useRef<HTMLInputElement>(null);
+  const dragDepthRef = useRef(0);
 
   const updateStream = (next: StreamState | null) => {
     streamRef.current = next;
@@ -491,37 +546,74 @@ export function AiChat({
   }, []);
 
   const uploadPickedFiles = async (
-    fileList: FileList | null,
+    filesInput: FileList | File[] | null,
     limit: number,
   ): Promise<AiFileAttachment[]> => {
-    if (!fileList || fileList.length === 0 || uploading) return [];
-    const picked = Array.from(fileList).slice(0, limit);
+    if (!filesInput || uploading) return [];
+    const list = Array.from(filesInput);
+    if (list.length === 0) return [];
+    const picked = list.slice(0, limit);
     setUploading(true);
     try {
       const uploaded: AiFileAttachment[] = [];
-      for (const file of picked) {
+      for (const rawFile of picked) {
+        const file = normalizePastedFile(rawFile);
+        if (!isAcceptedAttachmentFile(file)) {
+          toast.error(`暂不支持「${file.name}」的文件格式`);
+          continue;
+        }
         if (file.size > MAX_ATTACHMENT_BYTES) {
           toast.error(`「${file.name}」超过 10MB 限制`);
           continue;
         }
-        const form = new FormData();
-        form.append("file", file);
-        const response = await fetch("/api/ai/files", {
-          method: "POST",
-          body: form,
-        });
-        const payload = (await response.json().catch(() => ({}))) as {
-          id?: string;
-          filename?: string;
-          message?: string;
-        };
-        if (!response.ok || !payload.id) {
-          toast.error(payload.message ?? `「${file.name}」上传失败`);
+
+        const aiUploadTask = (async () => {
+          const form = new FormData();
+          form.append("file", file);
+          const response = await fetch("/api/ai/files", {
+            method: "POST",
+            body: form,
+          });
+          const payload = (await response.json().catch(() => ({}))) as {
+            id?: string;
+            filename?: string;
+            message?: string;
+          };
+          return { ok: response.ok, payload };
+        })();
+
+        const libraryUploadTask = isImageFile(file)
+          ? uploadImageToLibrary(file)
+          : Promise.resolve(null);
+
+        const [aiRes, libRes] = await Promise.all([
+          aiUploadTask,
+          libraryUploadTask,
+        ]);
+
+        if (!aiRes.ok || !aiRes.payload.id) {
+          toast.error(aiRes.payload.message ?? `「${file.name}」上传失败`);
           continue;
         }
+
+        let publicUrl: string | undefined;
+        let imageId: string | undefined;
+        if (libRes) {
+          if (libRes.ok) {
+            publicUrl = libRes.image.publicUrl;
+            imageId = libRes.image.imageId;
+          } else {
+            toast.message(
+              `「${file.name}」已传给 AI，但未写入图库：${libRes.message}`,
+            );
+          }
+        }
+
         uploaded.push({
-          id: payload.id,
-          filename: payload.filename || file.name,
+          id: aiRes.payload.id,
+          filename: aiRes.payload.filename || file.name,
+          ...(publicUrl ? { publicUrl } : {}),
+          ...(imageId ? { imageId } : {}),
         });
       }
       return uploaded;
@@ -533,26 +625,70 @@ export function AiChat({
     }
   };
 
-  const uploadFiles = async (fileList: FileList | null) => {
+  const uploadFiles = async (filesInput: FileList | File[] | null) => {
     const remain = MAX_ATTACHMENTS - attachments.length;
     if (remain <= 0) {
       toast.error(`单条消息最多附加 ${MAX_ATTACHMENTS} 个文件`);
       return;
     }
-    const uploaded = await uploadPickedFiles(fileList, remain);
+    const uploaded = await uploadPickedFiles(filesInput, remain);
     if (uploaded.length > 0 && alive.current) {
       setAttachments((current) => [...current, ...uploaded]);
     }
   };
 
-  const handleImportResumeFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0 || pending || uploading) return;
-    const uploaded = await uploadPickedFiles(fileList, MAX_ATTACHMENTS);
-    if (uploaded.length > 0 && alive.current) {
-      void send({
-        overrideText: IMPORT_RESUME_PROMPT,
-        overrideFiles: uploaded,
-      });
+  const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const dt = event.clipboardData;
+    if (!dt) return;
+    const files: File[] = [];
+    if (dt.files && dt.files.length > 0) {
+      for (const file of Array.from(dt.files)) {
+        files.push(file);
+      }
+    } else if (dt.items && dt.items.length > 0) {
+      for (const item of Array.from(dt.items)) {
+        if (item.kind === "file") {
+          const file = item.getAsFile();
+          if (file) files.push(file);
+        }
+      }
+    }
+    if (files.length === 0) return;
+    event.preventDefault();
+    void uploadFiles(files);
+  };
+
+  const hasDraggedFiles = (event: React.DragEvent) =>
+    Array.from(event.dataTransfer?.types ?? []).includes("Files");
+
+  const handleDragEnter = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    if (!draggingFiles) setDraggingFiles(true);
+  };
+
+  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDraggingFiles(false);
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDraggingFiles(false);
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      void uploadFiles(files);
     }
   };
 
@@ -632,10 +768,16 @@ export function AiChat({
     if ((!text && currentFiles.length === 0) || pending || uploading) return;
 
     const isFirstTurn = sourceMessages.length === 0;
+    const onlyStoredImages =
+      currentFiles.length > 0 &&
+      currentFiles.every((file) => Boolean(file.publicUrl));
+    const defaultAttachmentPrompt = onlyStoredImages
+      ? "请查看我上传的图片。"
+      : IMPORT_RESUME_PROMPT;
     const userTurn: AiChatTurn = {
       id: crypto.randomUUID(),
       role: "user",
-      content: text || IMPORT_RESUME_PROMPT,
+      content: text || defaultAttachmentPrompt,
       ...(currentFiles.length > 0 ? { files: currentFiles } : {}),
     };
     const history = [...sourceMessages, userTurn];
@@ -874,7 +1016,7 @@ export function AiChat({
           break;
         }
 
-        // 情况 B：本轮包含工具调用（拆分 ask_user_options、inspect_canvas_visual、measure_canvas 与写操作）
+        // 情况 B：本轮包含工具调用（拆分 ask_user_options、inspect_canvas_visual、list_user_images、measure_canvas 与写操作）
         const choiceCall = toolCalls.find(
           (call) => call.name === "ask_user_options",
         );
@@ -882,6 +1024,8 @@ export function AiChat({
           (call) =>
             call.name !== "measure_canvas" &&
             call.name !== "inspect_canvas_visual" &&
+            call.name !== "list_user_images" &&
+            call.name !== "crop_image" &&
             call.name !== "ask_user_options",
         );
 
@@ -985,6 +1129,146 @@ export function AiChat({
               }),
               ...(imageUrls.length > 0 ? { images: imageUrls } : {}),
             });
+            continue;
+          }
+          if (call.name === "list_user_images") {
+            let query = "";
+            try {
+              const parsedArgs = JSON.parse(call.arguments || "{}") as {
+                query?: unknown;
+              };
+              if (typeof parsedArgs.query === "string") {
+                query = parsedArgs.query.trim();
+              }
+            } catch {
+              // 忽略非合法 JSON
+            }
+            try {
+              const imgRes = await fetch(
+                `/api/uploads?q=${encodeURIComponent(query)}`,
+                { signal: abort.signal },
+              );
+              const imgData = (await imgRes.json().catch(() => ({}))) as {
+                images?: Array<{
+                  id: string;
+                  name: string;
+                  publicUrl: string;
+                }>;
+              };
+              const list = (imgData.images ?? []).slice(0, 30).map((item) => ({
+                id: item.id,
+                name: item.name,
+                publicUrl: item.publicUrl,
+              }));
+              toolResultMessages.push({
+                role: "tool",
+                toolCallId: call.id,
+                content: JSON.stringify({
+                  ok: imgRes.ok,
+                  count: list.length,
+                  images: list,
+                }),
+              });
+            } catch {
+              toolResultMessages.push({
+                role: "tool",
+                toolCallId: call.id,
+                content: JSON.stringify({
+                  ok: false,
+                  summary: "查询个人图库失败",
+                }),
+              });
+            }
+            continue;
+          }
+          if (call.name === "crop_image") {
+            updateStream({
+              id: replyId,
+              text: finalText,
+              reasoning: combinedReasoning,
+              toolStatus: "正在裁剪证件照并存入图库…",
+              edits: [...collectedEdits],
+            });
+            try {
+              const parsedArgs = JSON.parse(call.arguments || "{}") as {
+                imageUrl?: unknown;
+                x?: unknown;
+                y?: unknown;
+                width?: unknown;
+                height?: unknown;
+                name?: unknown;
+              };
+              if (
+                typeof parsedArgs.imageUrl !== "string" ||
+                typeof parsedArgs.x !== "number" ||
+                typeof parsedArgs.y !== "number" ||
+                typeof parsedArgs.width !== "number" ||
+                typeof parsedArgs.height !== "number"
+              ) {
+                toolResultMessages.push({
+                  role: "tool",
+                  toolCallId: call.id,
+                  content: JSON.stringify({
+                    ok: false,
+                    summary:
+                      "裁剪参数不完整，请提供 imageUrl 与 x/y/width/height",
+                  }),
+                });
+                continue;
+              }
+              const cropped = await cropImageToLibrary({
+                src: parsedArgs.imageUrl,
+                crop: {
+                  x: parsedArgs.x,
+                  y: parsedArgs.y,
+                  width: parsedArgs.width,
+                  height: parsedArgs.height,
+                },
+                name:
+                  typeof parsedArgs.name === "string"
+                    ? parsedArgs.name
+                    : "证件照头像",
+              });
+              if (!alive.current || abort.signal.aborted) return;
+              if (cropped.ok) {
+                collectedEdits.push({
+                  id: call.id,
+                  name: call.name,
+                  summary: `已裁剪证件照「${cropped.image.name}」并存入图库`,
+                  ok: true,
+                });
+                toolResultMessages.push({
+                  role: "tool",
+                  toolCallId: call.id,
+                  content: JSON.stringify({
+                    ok: true,
+                    publicUrl: cropped.image.publicUrl,
+                    imageId: cropped.image.imageId,
+                    name: cropped.image.name,
+                    width: cropped.width,
+                    height: cropped.height,
+                  }),
+                });
+              } else {
+                toolResultMessages.push({
+                  role: "tool",
+                  toolCallId: call.id,
+                  content: JSON.stringify({
+                    ok: false,
+                    summary: cropped.message,
+                  }),
+                });
+              }
+            } catch {
+              toolResultMessages.push({
+                role: "tool",
+                toolCallId: call.id,
+                content: JSON.stringify({
+                  ok: false,
+                  summary: "裁剪图片参数解析失败",
+                }),
+              });
+            }
             continue;
           }
           if (call.name === "ask_user_options") {
@@ -1094,10 +1378,10 @@ export function AiChat({
   const quickActions = [
     {
       key: "import",
-      label: "导入旧简历并美化",
-      description: "支持 Word / PDF / PPT / HTML / JSON，沿用当前排版重构",
+      label: "上传旧简历按当前排版美化",
+      description: "支持粘贴或拖拽 Word / PDF / PPT / HTML / JSON",
       icon: FileUp,
-      onClick: () => importFileInputRef.current?.click(),
+      onClick: () => fileInputRef.current?.click(),
     },
     {
       key: "fit-one-page",
@@ -1151,7 +1435,27 @@ export function AiChat({
       : messages;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col select-text">
+    <div
+      className="relative flex min-h-0 flex-1 flex-col select-text"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {draggingFiles ? (
+        <div className="pointer-events-none absolute inset-2 z-30 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-900/50 bg-white/90 px-4 text-center backdrop-blur-[2px]">
+          <span className="inline-flex size-9 items-center justify-center rounded-full bg-slate-900 text-white">
+            <UploadCloud className="size-4" />
+          </span>
+          <p className="text-xs font-medium text-slate-800">
+            松开上传图片或简历文档
+          </p>
+          <p className="text-[11px] text-slate-500">
+            图片将自动同步到你的个人图库，可直接让 AI 设为头像或插图
+          </p>
+        </div>
+      ) : null}
+
       <input
         ref={fileInputRef}
         type="file"
@@ -1160,17 +1464,6 @@ export function AiChat({
         className="hidden"
         onChange={(event) => {
           void uploadFiles(event.target.files);
-          event.target.value = "";
-        }}
-      />
-      <input
-        ref={importFileInputRef}
-        type="file"
-        multiple
-        accept={ACCEPTED_FILE_TYPES}
-        className="hidden"
-        onChange={(event) => {
-          void handleImportResumeFiles(event.target.files);
           event.target.value = "";
         }}
       />
@@ -1268,18 +1561,36 @@ export function AiChat({
                       <Message align="end">
                         <MessageContent className="items-end">
                           {message.files && message.files.length > 0 ? (
-                            <div className="mb-1 flex flex-wrap justify-end gap-1">
-                              {message.files.map((file) => (
-                                <span
-                                  key={file.id}
-                                  className="inline-flex max-w-[180px] items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600"
-                                >
-                                  <FileText className="size-3 shrink-0 text-slate-400" />
-                                  <span className="truncate">
-                                    {file.filename}
+                            <div className="mb-1 flex flex-wrap justify-end gap-1.5">
+                              {message.files.map((file) =>
+                                file.publicUrl ? (
+                                  <span
+                                    key={file.id}
+                                    title={`${file.filename}（已存入图库）`}
+                                    className="inline-flex max-w-[180px] items-center gap-1.5 rounded-md border border-slate-200 bg-white p-1 pr-2 text-[11px] text-slate-600"
+                                  >
+                                    {/* biome-ignore lint/performance/noImgElement: 用户刚上传的图库缩略图预览 */}
+                                    <img
+                                      src={file.publicUrl}
+                                      alt={file.filename}
+                                      className="size-7 shrink-0 rounded object-cover"
+                                    />
+                                    <span className="truncate">
+                                      {file.filename}
+                                    </span>
                                   </span>
-                                </span>
-                              ))}
+                                ) : (
+                                  <span
+                                    key={file.id}
+                                    className="inline-flex max-w-[180px] items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600"
+                                  >
+                                    <FileText className="size-3 shrink-0 text-slate-400" />
+                                    <span className="truncate">
+                                      {file.filename}
+                                    </span>
+                                  </span>
+                                ),
+                              )}
                             </div>
                           ) : null}
                           <Bubble align="end" variant="muted">
@@ -1367,9 +1678,23 @@ export function AiChat({
             {attachments.map((file) => (
               <span
                 key={file.id}
-                className="inline-flex max-w-[180px] items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700"
+                title={
+                  file.publicUrl
+                    ? `${file.filename}（已同步到个人图库）`
+                    : file.filename
+                }
+                className="inline-flex max-w-[200px] items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[11px] text-slate-700"
               >
-                <FileText className="size-3 shrink-0 text-slate-400" />
+                {file.publicUrl ? (
+                  // biome-ignore lint/performance/noImgElement: 附件图片缩略图
+                  <img
+                    src={file.publicUrl}
+                    alt={file.filename}
+                    className="size-6 shrink-0 rounded object-cover"
+                  />
+                ) : (
+                  <FileText className="size-3 shrink-0 text-slate-400" />
+                )}
                 <span className="truncate">{file.filename}</span>
                 <button
                   type="button"
@@ -1393,9 +1718,10 @@ export function AiChat({
             data-testid="ai-chat-input"
             value={draft}
             rows={2}
-            placeholder="让 AI 修改文案、调整排版，或上传旧简历一键美化…"
+            placeholder="输入要求，或直接粘贴 / 拖拽图片与简历文档…"
             className="max-h-28 text-xs"
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={handlePaste}
             onKeyDown={(event) => {
               if (
                 event.key === "Enter" &&
@@ -1415,23 +1741,12 @@ export function AiChat({
               <button
                 type="button"
                 disabled={pending || uploading}
-                title="上传 PDF、Word、PPT、HTML、JSON、图片或文本文件"
+                title="上传图片或文档（支持粘贴与拖拽，图片自动存入图库）"
                 onClick={() => fileInputRef.current?.click()}
                 className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
               >
                 <Paperclip className="size-3.5" />
                 {uploading ? <span>上传中</span> : null}
-              </button>
-
-              <button
-                type="button"
-                disabled={pending || uploading}
-                title="一键上传旧简历（Word/PDF/PPT/HTML/JSON），按当前排版重构美化"
-                onClick={() => importFileInputRef.current?.click()}
-                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
-              >
-                <FileUp className="size-3" />
-                <span>导入美化</span>
               </button>
 
               <button

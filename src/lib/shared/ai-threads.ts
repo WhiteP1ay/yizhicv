@@ -13,6 +13,18 @@ export const aiFileAttachmentSchema = z.object({
     .string()
     .trim()
     .transform((value) => (value ? value.slice(0, 120) : "附件")),
+  publicUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine(
+      (url) =>
+        url.startsWith("https://") ||
+        url.startsWith("http://") ||
+        (url.startsWith("/") && !url.startsWith("//")),
+    )
+    .optional(),
+  imageId: z.string().trim().min(1).max(128).optional(),
 });
 export type AiFileAttachment = z.infer<typeof aiFileAttachmentSchema>;
 
